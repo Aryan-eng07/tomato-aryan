@@ -30,14 +30,23 @@ import (
 
 // AskResponse is the exact response contract from IMPLEMENTATION_PLAN.md section 14.1.
 type AskResponse struct {
-	OrderID   string         `json:"order_id,omitempty"`
-	Intent    string         `json:"intent"`
-	Answer    string         `json:"answer"`
-	Facts     *Facts         `json:"facts,omitempty"`
-	Delay     *delays.Result `json:"delay,omitempty"`
-	ToolCalls []ToolCallLog  `json:"tool_calls"`
-	Mode      string         `json:"mode"` // llm | deterministic
-	Grounded  bool           `json:"grounded"`
+	OrderID     string         `json:"order_id,omitempty"`
+	Intent      string         `json:"intent"`
+	Answer      string         `json:"answer"`
+	Facts       *Facts         `json:"facts,omitempty"`
+	Delay       *delays.Result `json:"delay,omitempty"`
+	ToolCalls   []ToolCallLog  `json:"tool_calls"`
+	Suggestions []string       `json:"suggestions,omitempty"`
+	Mode        string         `json:"mode"` // llm | deterministic
+	Grounded    bool           `json:"grounded"`
+}
+
+var defaultSuggestions = []string{
+	"Where is my order?",
+	"What is my ETA?",
+	"Why is my order delayed?",
+	"Has a rider been assigned?",
+	"What is the price of my order?",
 }
 
 // Service implements grounded AI support with deterministic claim checking and fallback.
@@ -191,14 +200,15 @@ func (s *Service) Ask(ctx context.Context, p auth.Principal, orderIDStr, questio
 	// Step 4: Deterministic grounded template fallback.
 	answer := RenderTemplate(intent, facts, delayRes)
 	return AskResponse{
-		OrderID:   orderID.String(),
-		Intent:    intent,
-		Answer:    answer,
-		Facts:     &facts,
-		Delay:     &delayRes,
-		ToolCalls: []ToolCallLog{{Name: "get_order_status"}, {Name: "get_rider_location_and_eta"}, {Name: "get_delay_analysis"}},
-		Mode:      "deterministic",
-		Grounded:  true,
+		OrderID:     orderID.String(),
+		Intent:      intent,
+		Answer:      answer,
+		Facts:       &facts,
+		Delay:       &delayRes,
+		ToolCalls:   []ToolCallLog{{Name: "get_order_status"}, {Name: "get_rider_location_and_eta"}, {Name: "get_delay_analysis"}},
+		Suggestions: defaultSuggestions,
+		Mode:        "deterministic",
+		Grounded:    true,
 	}, nil
 }
 

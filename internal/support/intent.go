@@ -116,6 +116,10 @@ func RenderTemplate(intent string, facts Facts, delay delays.Result) string {
 		etaTime = facts.ETAAt.UTC().Format("15:04 UTC")
 	}
 
+	if intent == IntentOther {
+		return fmt.Sprintf("I'm sorry, I can only help with questions about your order (status, ETA, rider assignment, delays, or price). Your order is currently %s — feel free to ask about any of those!", facts.Status)
+	}
+
 	if intent == IntentPrice {
 		if facts.ItemsSummary != "" {
 			return fmt.Sprintf("Your order is %s. Total: ₹%.2f (%s). Payment status: %s.", facts.Status, facts.Total, facts.ItemsSummary, facts.PaymentStatus)

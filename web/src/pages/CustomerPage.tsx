@@ -415,8 +415,12 @@ export const CustomerPage: React.FC = () => {
 
   const handleAskSupport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !chatQuestion.trim()) return;
-    const q = chatQuestion.trim();
+    await sendSupportQuestion(chatQuestion);
+  };
+
+  const sendSupportQuestion = async (raw: string) => {
+    if (!token || !raw.trim() || chatBusy) return;
+    const q = raw.trim();
     setChatBusy(true);
     try {
       const res = await supportApi.ask(token, q, selectedId || undefined);
@@ -428,6 +432,14 @@ export const CustomerPage: React.FC = () => {
       setChatBusy(false);
     }
   };
+
+  const suggestedQuestions = [
+    'Where is my order?',
+    'What is my ETA?',
+    'Why is my order delayed?',
+    'Has a rider been assigned?',
+    'What is the price of my order?',
+  ];
 
   const stepIndex = selectedOrder ? STATUS_STEPS.indexOf(selectedOrder.status) : -1;
 
@@ -898,13 +910,27 @@ export const CustomerPage: React.FC = () => {
                           className="mono-input text-xs"
                           value={chatQuestion}
                           onChange={(e) => setChatQuestion(e.target.value)}
-                          placeholder="Where is my order? Why is it delayed?"
+                          placeholder="Ask about status, ETA, rider, delay, or price..."
                         />
                         <button type="submit" disabled={chatBusy || !chatQuestion.trim()} className="mono-btn-primary shrink-0">
                           <Send className="w-3.5 h-3.5" />
                           Ask
                         </button>
                       </form>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {suggestedQuestions.map((sq) => (
+                          <button
+                            key={sq}
+                            type="button"
+                            disabled={chatBusy}
+                            onClick={() => sendSupportQuestion(sq)}
+                            className="px-2.5 py-1 rounded-full border border-[#646363]/50 text-[11px] font-mono text-[#dfdfdf]/80 hover:border-[#dfdfdf] hover:text-[#dfdfdf] cursor-pointer transition-colors disabled:opacity-40"
+                          >
+                            {sq}
+                          </button>
+                        ))}
+                      </div>
 
                       {chatHistory.length > 0 && (
                         <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
