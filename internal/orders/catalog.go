@@ -2,6 +2,7 @@ package orders
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -91,4 +92,55 @@ func (s *Service) ListRestaurantMenu(ctx context.Context, restaurantID uuid.UUID
 		items = append(items, m)
 	}
 	return items, nil
+}
+
+// CreateMenuItem inserts a new available menu item for the given restaurant.
+func (s *Service) CreateMenuItem(ctx context.Context, restaurantID uuid.UUID, name string, pricePaise int64, available bool) (MenuItemDTO, *httpapi.APIError) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return MenuItemDTO{}, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "item name is required", nil)
+	}
+	if pricePaise <= 0 {
+		return MenuItemDTO{}, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "price must be greater than zero", nil)
+	}
+
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM restaurants WHERE id = $1)`, restaurantID).Scan(&exists); err != nil {
+		return MenuItemDTO{}, httpapi.ErrInternal()
+	}
+	if !exists {
+		return MenuItemDTO{}, httpapi.ErrNotFound(httpapi.CodeNotFound, "Restaurant not found")
+	}
+
+	var id uuid.UUID
+	err := s.pool.QueryRow(ctx, `
+		INSERT INTO menu_items (restaurant_id, name, price_paise, available)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id
+	`, restaurantID, name, pricePaise, available).Scan(&id)
+	if err != nil {
+		return MenuItemDTO{}, httpapi.ErrInternal()
+	}
+
+	return MenuItemDTO{
+		ID:           id.String(),
+		RestaurantID: restaurantID.String(),
+		Name:         name,
+		Price:        httpapi.PaiseToRupees(pricePaise),
+		Available:    available,
+	}, nil
+}
+
+// DeleteMenuItem removes a menu item owned by the given restaurant.
+func (s *Service) DeleteMenuItem(ctx context.Context, restaurantID, itemID uuid.UUID) *httpapi.APIError {
+	tag, err := s.pool.Exec(ctx, `
+		DELETE FROM menu_items WHERE id = $1 AND restaurant_id = $2
+	`, itemID, restaurantID)
+	if err != nil {
+		return httpapi.ErrInternal()
+	}
+	if tag.RowsAffected() == 0 {
+		return httpapi.ErrNotFound(httpapi.CodeNotFound, "Menu item not found")
+	}
+	return nil
 }

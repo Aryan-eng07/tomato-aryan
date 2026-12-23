@@ -157,6 +157,27 @@ export const restaurantsApi = {
     const { data } = await request<{ items: MenuItemDTO[] }>(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
     return data.items || [];
   },
+
+  async createMenuItem(
+    token: string,
+    restaurantId: string,
+    payload: { name: string; price: number; available?: boolean }
+  ): Promise<MenuItemDTO> {
+    const { data } = await request<MenuItemDTO>(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`, {
+      method: 'POST',
+      token,
+      body: payload,
+    });
+    return data;
+  },
+
+  async deleteMenuItem(token: string, restaurantId: string, itemId: string): Promise<{ deleted: boolean; id: string }> {
+    const { data } = await request<{ deleted: boolean; id: string }>(
+      `/api/restaurants/${encodeURIComponent(restaurantId)}/menu/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE', token }
+    );
+    return data;
+  },
 };
 
 export const ordersApi = {

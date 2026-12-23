@@ -2,6 +2,7 @@ package orders
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -216,6 +217,106 @@ func RegisterRoutes(router chi.Router, api huma.API, svc *Service, authSvc *auth
 		}
 		out := &restMenuOut{}
 		out.Body.Items = items
+		return out, nil
+	})
+
+	// POST /api/restaurants/{id}/menu
+	type createMenuIn struct {
+		ID            string `path:"id" doc:"Restaurant UUID"`
+		Authorization string `header:"Authorization" doc:"Bearer JWT"`
+		Body          struct {
+			Name      string  `json:"name" minLength:"1" maxLength:"160" doc:"Dish name"`
+			Price     float64 `json:"price" minimum:"0.01" doc:"Price in rupees (e.g. 120 or 159.50)"`
+			Available *bool   `json:"available,omitempty" doc:"Defaults to true"`
+		}
+	}
+	type createMenuOut struct {
+		Body MenuItemDTO
+	}
+	huma.Register(api, huma.Operation{
+		OperationID:   "restaurants-menu-create",
+		Method:        http.MethodPost,
+		Path:          "/api/restaurants/{id}/menu",
+		Summary:       "Add a menu item with price to a restaurant",
+		Tags:          []string{"Restaurants"},
+		Security:      []map[string][]string{{"bearerAuth": {}}},
+		DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *createMenuIn) (*createMenuOut, error) {
+		raw := strings.TrimSpace(in.Authorization)
+		if strings.HasPrefix(strings.ToLower(raw), "bearer ") {
+			raw = strings.TrimSpace(raw[7:])
+		}
+		p, apiErr := authSvc.VerifyToken(raw)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		rid, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "invalid restaurant id UUID", nil)
+		}
+		if p.Role != auth.RoleAdmin && !(p.Role == auth.RoleRestaurant && p.UserID == rid) {
+			return nil, httpapi.ErrForbidden(httpapi.CodeForbidden, "Only the owning restaurant or admin can add menu items")
+		}
+		paise, err := httpapi.ParseRupeesToPaise(fmt.Sprintf("%.2f", in.Body.Price))
+		if err != nil {
+			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, err.Error(), nil)
+		}
+		avail := true
+		if in.Body.Available != nil {
+			avail = *in.Body.Available
+		}
+		item, apiErr := svc.CreateMenuItem(ctx, rid, in.Body.Name, paise, avail)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		return &createMenuOut{Body: item}, nil
+	})
+
+	// DELETE /api/restaurants/{id}/menu/{itemId}
+	type deleteMenuIn struct {
+		ID            string `path:"id" doc:"Restaurant UUID"`
+		ItemID        string `path:"itemId" doc:"Menu item UUID"`
+		Authorization string `header:"Authorization" doc:"Bearer JWT"`
+	}
+	type deleteMenuOut struct {
+		Body struct {
+			Deleted bool   `json:"deleted"`
+			ID      string `json:"id"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "restaurants-menu-delete",
+		Method:      http.MethodDelete,
+		Path:        "/api/restaurants/{id}/menu/{itemId}",
+		Summary:     "Delete a menu item from a restaurant",
+		Tags:        []string{"Restaurants"},
+		Security:    []map[string][]string{{"bearerAuth": {}}},
+	}, func(ctx context.Context, in *deleteMenuIn) (*deleteMenuOut, error) {
+		raw := strings.TrimSpace(in.Authorization)
+		if strings.HasPrefix(strings.ToLower(raw), "bearer ") {
+			raw = strings.TrimSpace(raw[7:])
+		}
+		p, apiErr := authSvc.VerifyToken(raw)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		rid, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "invalid restaurant id UUID", nil)
+		}
+		itemID, err := uuid.Parse(in.ItemID)
+		if err != nil {
+			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "invalid item id UUID", nil)
+		}
+		if p.Role != auth.RoleAdmin && !(p.Role == auth.RoleRestaurant && p.UserID == rid) {
+			return nil, httpapi.ErrForbidden(httpapi.CodeForbidden, "Only the owning restaurant or admin can delete menu items")
+		}
+		if apiErr := svc.DeleteMenuItem(ctx, rid, itemID); apiErr != nil {
+			return nil, apiErr
+		}
+		out := &deleteMenuOut{}
+		out.Body.Deleted = true
+		out.Body.ID = itemID.String()
 		return out, nil
 	})
 
