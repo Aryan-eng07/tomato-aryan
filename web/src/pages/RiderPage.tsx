@@ -1,12 +1,43 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Navigation, RefreshCw, Send } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { MapPin, Navigation, RefreshCw, Send } from 'lucide-react';
 import { ordersApi, ridersApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useSSEStream } from '@/lib/sse';
-import { MapView } from '@/components/MapView';
+import { MapMarker, MapView } from '@/components/MapView';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/Toast';
-import { OfferDTO, OrderDTO } from '@/lib/types';
+import { GeoPoint, OfferDTO, OrderDTO } from '@/lib/types';
+
+const ROAD_FACTOR = 1.3;
+const AVG_SPEED_MPS = (20.0 * 1000.0) / 3600.0; // 20 km/h urban average
+
+function roadDistanceM(a: GeoPoint, b: GeoPoint): number {
+  const R = 6371000;
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const sLat = Math.sin(dLat / 2);
+  const sLng = Math.sin(dLng / 2);
+  const h = Math.min(1, sLat * sLat + Math.cos(lat1) * Math.cos(lat2) * sLng * sLng);
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)) * ROAD_FACTOR);
+}
+
+function fmtDist(meters?: number): string {
+  if (meters == null || !Number.isFinite(meters)) return '—';
+  if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
+  return `${Math.round(meters)} m`;
+}
+
+function fmtETA(seconds?: number): string {
+  if (seconds == null || !Number.isFinite(seconds)) return '—';
+  const s = Math.max(0, Math.round(seconds));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (m === 0) return `${r}s`;
+  if (r === 0 || m >= 10) return `${m} min`;
+  return `${m}m ${r}s`;
+}
 
 export const RiderPage: React.FC = () => {
   const { session } = useAuth();
@@ -14,6 +45,8 @@ export const RiderPage: React.FC = () => {
 
   const [offers, setOffers] = useState<OfferDTO[]>([]);
   const [deliveries, setDeliveries] = useState<OrderDTO[]>([]);
+  const [focusedOfferId, setFocusedOfferId] = useState<string | null>(null);
+  const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
   const [busyOfferId, setBusyOfferId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
 
@@ -97,9 +130,12 @@ export const RiderPage: React.FC = () => {
       if (action === 'accept') {
         const res = await ridersApi.acceptOffer(token, riderId, offerId);
         push({ title: 'OFFER ACCEPTED', message: `Assigned order ${res.order_id.slice(0, 8)}`, variant: 'highlight' });
+        setFocusedOrderId(res.order_id);
+        setFocusedOfferId(null);
       } else {
         await ridersApi.rejectOffer(token, riderId, offerId);
         push({ title: 'OFFER REJECTED', message: offerId.slice(0, 8), variant: 'default' });
+        if (focusedOfferId === offerId) setFocusedOfferId(null);
       }
       await fetchAll();
     } catch (err) {
@@ -120,6 +156,74 @@ export const RiderPage: React.FC = () => {
       pushError(err);
     }
   };
+
+  const activeOffer = useMemo(
+    () => offers.find((o) => o.offer_id === focusedOfferId) || offers[0] || null,
+    [offers, focusedOfferId]
+  );
+
+  const activeOrder = useMemo(
+    () =>
+      deliveries.find((o) => o.id === focusedOrderId) ||
+      deliveries.find((o) => o.status === 'READY' || o.status === 'PICKED_UP') ||
+      null,
+    [deliveries, focusedOrderId]
+  );
+
+  const { mapMarkers, routePolyline } = useMemo(() => {
+    const markers: MapMarker[] = [{ id: 'me', lat: coords.lat, lng: coords.lng, label: 'YOU', kind: 'rider' }];
+    let polyline: Array<[number, number]> | undefined;
+
+    if (activeOffer && activeOffer.pickup && activeOffer.dropoff) {
+      markers.push({
+        id: 'offer-pickup',
+        lat: activeOffer.pickup.lat,
+        lng: activeOffer.pickup.lng,
+        label: activeOffer.restaurant_name ? `PICKUP: ${activeOffer.restaurant_name}` : 'PICKUP',
+        kind: 'pickup',
+      });
+      markers.push({
+        id: 'offer-dropoff',
+        lat: activeOffer.dropoff.lat,
+        lng: activeOffer.dropoff.lng,
+        label: 'CUSTOMER',
+        kind: 'dropoff',
+      });
+      polyline = [
+        [coords.lat, coords.lng],
+        [activeOffer.pickup.lat, activeOffer.pickup.lng],
+        [activeOffer.dropoff.lat, activeOffer.dropoff.lng],
+      ];
+    } else if (activeOrder) {
+      if (activeOrder.status === 'READY') {
+        markers.push({
+          id: 'ord-pickup',
+          lat: activeOrder.pickup.lat,
+          lng: activeOrder.pickup.lng,
+          label: 'RESTAURANT',
+          kind: 'pickup',
+        });
+        polyline = [
+          [coords.lat, coords.lng],
+          [activeOrder.pickup.lat, activeOrder.pickup.lng],
+        ];
+      } else if (activeOrder.status === 'PICKED_UP') {
+        markers.push({
+          id: 'ord-dropoff',
+          lat: activeOrder.dropoff.lat,
+          lng: activeOrder.dropoff.lng,
+          label: 'CUSTOMER',
+          kind: 'dropoff',
+        });
+        polyline = [
+          [coords.lat, coords.lng],
+          [activeOrder.dropoff.lat, activeOrder.dropoff.lng],
+        ];
+      }
+    }
+
+    return { mapMarkers: markers, routePolyline: polyline };
+  }, [coords, activeOffer, activeOrder]);
 
   if (!session || session.role !== 'RIDER') {
     return (
@@ -167,33 +271,96 @@ export const RiderPage: React.FC = () => {
                   const remSec = Math.max(0, Math.ceil((expMs - nowMs) / 1000));
                   const pct = Math.min(100, Math.max(0, (remSec / 30) * 100));
                   const busy = busyOfferId === off.offer_id;
+                  const focused = activeOffer?.offer_id === off.offer_id;
                   return (
-                    <div key={off.offer_id} className="rounded-lg border border-[#dfdfdf]/60 p-3.5 space-y-3">
+                    <div
+                      key={off.offer_id}
+                      onClick={() => setFocusedOfferId(off.offer_id)}
+                      className={`rounded-lg border p-3.5 space-y-3 cursor-pointer transition-colors ${
+                        focused ? 'border-[#dfdfdf] bg-[#dfdfdf]/[0.05]' : 'border-[#646363]/60'
+                      }`}
+                    >
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold">ORDER {off.order_id.slice(0, 8)}…</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold">ORDER {off.order_id.slice(0, 8)}…</span>
+                          {off.surge_level && <StatusBadge value={off.surge_level} />}
+                          {off.batch_with_order_id && <StatusBadge value="BATCH" />}
+                        </div>
                         <span className="font-mono text-xs font-bold">{remSec}s</span>
                       </div>
+
                       <div className="h-1 w-full bg-[#646363]/30 rounded-full overflow-hidden">
                         <div className="h-full bg-[#dfdfdf] transition-all duration-300" style={{ width: `${pct}%` }} />
                       </div>
-                      <div className="flex items-center gap-2 flex-wrap text-[10px] font-mono text-[#646363]">
-                        <span>{off.pickup_distance_m}m pickup</span>
-                        <span>·</span>
-                        <span>Round {off.round}</span>
-                        {off.surge_level && <StatusBadge value={off.surge_level} />}
-                        {off.batch_with_order_id && <StatusBadge value="BATCH" />}
+
+                      {/* Leg 1: Pickup */}
+                      <div className="rounded border border-[#646363]/40 p-2.5 space-y-1 text-[11px] font-mono">
+                        <div className="flex items-center justify-between text-[#dfdfdf]">
+                          <span className="inline-flex items-center gap-1 font-semibold">
+                            <MapPin className="w-3 h-3" /> PICKUP{off.restaurant_name ? ` · ${off.restaurant_name}` : ''}
+                          </span>
+                          <span>{fmtDist(off.pickup_distance_m)}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] text-[#646363]">
+                          <span>{off.pickup ? `${off.pickup.lat.toFixed(5)}, ${off.pickup.lng.toFixed(5)}` : '—'}</span>
+                          <span>ETA {fmtETA(off.pickup_eta_s)}</span>
+                        </div>
                       </div>
+
+                      {/* Leg 2: Delivery */}
+                      <div className="rounded border border-[#646363]/40 p-2.5 space-y-1 text-[11px] font-mono">
+                        <div className="flex items-center justify-between text-[#dfdfdf]">
+                          <span className="inline-flex items-center gap-1 font-semibold">
+                            <Navigation className="w-3 h-3" /> DELIVERY · Customer
+                          </span>
+                          <span>{fmtDist(off.delivery_distance_m)}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] text-[#646363]">
+                          <span>{off.dropoff ? `${off.dropoff.lat.toFixed(5)}, ${off.dropoff.lng.toFixed(5)}` : '—'}</span>
+                          <span>ETA {fmtETA(off.delivery_eta_s)}</span>
+                        </div>
+                      </div>
+
+                      {/* Totals + Dynamic Price */}
+                      <div className="grid grid-cols-3 gap-2 pt-1 text-center font-mono">
+                        <div className="rounded border border-[#646363]/40 py-2 px-1">
+                          <div className="text-[9px] text-[#646363] uppercase">Total Dist</div>
+                          <div className="text-xs font-bold mt-0.5">{fmtDist(off.total_distance_m)}</div>
+                        </div>
+                        <div className="rounded border border-[#646363]/40 py-2 px-1">
+                          <div className="text-[9px] text-[#646363] uppercase">Total ETA</div>
+                          <div className="text-xs font-bold mt-0.5">{fmtETA(off.total_eta_s)}</div>
+                        </div>
+                        <div className="rounded border border-[#dfdfdf] bg-[#dfdfdf] text-[#0c0c0c] py-2 px-1">
+                          <div className="text-[9px] opacity-70 uppercase">Payout</div>
+                          <div className="text-xs font-bold mt-0.5">
+                            ₹{(off.delivery_price ?? 0).toFixed(2)}
+                          </div>
+                        </div>
+                      </div>
+                      {off.rate_per_km != null && (
+                        <div className="text-[10px] font-mono text-[#646363] text-right">
+                          Rate: ₹{off.rate_per_km.toFixed(2)}/km · Round {off.round}
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           disabled={busy || remSec === 0}
-                          onClick={() => handleOfferAction(off.offer_id, 'accept')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOfferAction(off.offer_id, 'accept');
+                          }}
                           className="mono-btn-primary py-1.5"
                         >
                           Accept
                         </button>
                         <button
                           disabled={busy}
-                          onClick={() => handleOfferAction(off.offer_id, 'reject')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOfferAction(off.offer_id, 'reject');
+                          }}
                           className="mono-btn-secondary py-1.5"
                         >
                           Reject
@@ -218,37 +385,80 @@ export const RiderPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {deliveries.map((o) => (
-                  <div key={o.id} className="rounded-lg border border-[#646363]/40 p-3 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-semibold">{o.id.slice(0, 8)}…</span>
-                      <StatusBadge value={o.status} />
-                    </div>
-                    <div className="flex gap-2">
-                      {o.status === 'READY' && (
-                        <button onClick={() => handleDeliveryStatus(o.id, 'PICKED_UP')} className="mono-btn-primary flex-1 py-1.5 text-[11px]">
-                          Mark Picked Up
-                        </button>
+                {deliveries.map((o) => {
+                  const isPickup = o.status === 'READY';
+                  const isDelivery = o.status === 'PICKED_UP';
+                  const target = isPickup ? o.pickup : isDelivery ? o.dropoff : null;
+                  const distM = target ? roadDistanceM(coords, target) : null;
+                  const etaS = distM != null ? Math.round(distM / AVG_SPEED_MPS + (isDelivery ? 60 : 0)) : null;
+                  const focused = activeOrder?.id === o.id;
+
+                  return (
+                    <div
+                      key={o.id}
+                      onClick={() => setFocusedOrderId(o.id)}
+                      className={`rounded-lg border p-3 space-y-2.5 cursor-pointer transition-colors ${
+                        focused ? 'border-[#dfdfdf] bg-[#dfdfdf]/[0.05]' : 'border-[#646363]/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-semibold">{o.id.slice(0, 8)}…</span>
+                        <StatusBadge value={o.status} />
+                      </div>
+
+                      {target && (
+                        <div className="rounded border border-[#646363]/40 p-2 text-[11px] font-mono space-y-1">
+                          <div className="flex items-center justify-between text-[#dfdfdf]">
+                            <span className="font-semibold">
+                              {isPickup ? 'PICKUP · Restaurant' : 'DELIVERY · Customer'}
+                            </span>
+                            <span>{fmtDist(distM ?? undefined)}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-[#646363]">
+                            <span>{target.lat.toFixed(5)}, {target.lng.toFixed(5)}</span>
+                            <span>ETA {fmtETA(etaS ?? undefined)}</span>
+                          </div>
+                        </div>
                       )}
-                      {o.status === 'PICKED_UP' && (
-                        <button onClick={() => handleDeliveryStatus(o.id, 'DELIVERED')} className="mono-btn-primary flex-1 py-1.5 text-[11px]">
-                          Mark Delivered
-                        </button>
-                      )}
+
+                      <div className="flex gap-2">
+                        {isPickup && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeliveryStatus(o.id, 'PICKED_UP');
+                            }}
+                            className="mono-btn-primary flex-1 py-1.5 text-[11px]"
+                          >
+                            Mark Picked Up
+                          </button>
+                        )}
+                        {isDelivery && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeliveryStatus(o.id, 'DELIVERED');
+                            }}
+                            className="mono-btn-primary flex-1 py-1.5 text-[11px]"
+                          >
+                            Mark Delivered
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
 
-        {/* Right: GPS Ping Simulator */}
-        <div className="lg:col-span-7 mono-card p-4 space-y-4">
+        {/* Right: Route Map & GPS Ping Simulator */}
+        <div className="lg:col-span-7 mono-card p-4 space-y-4 h-fit">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Navigation className="w-4 h-4 text-[#dfdfdf]" />
-              <h2 className="text-xs font-mono font-bold uppercase tracking-wider">GPS Ping Simulator</h2>
+              <h2 className="text-xs font-mono font-bold uppercase tracking-wider">Route Map &amp; GPS Ping</h2>
             </div>
             <label className="flex items-center gap-2 text-[11px] font-mono text-[#646363] cursor-pointer select-none">
               <input
@@ -263,13 +473,14 @@ export const RiderPage: React.FC = () => {
 
           <MapView
             center={[coords.lat, coords.lng]}
-            markers={[{ id: 'me', lat: coords.lat, lng: coords.lng, label: 'YOU', kind: 'rider' }]}
+            markers={mapMarkers}
+            polyline={routePolyline}
             onPick={(lat, lng) => {
               setCoords({ lat, lng });
               sendPing(lat, lng);
             }}
-            fitBounds={false}
-            className="h-[360px] w-full"
+            fitBounds={true}
+            className="h-[380px] w-full"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">

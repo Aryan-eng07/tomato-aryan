@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"sort"
 	"strconv"
 	"time"
@@ -909,13 +910,58 @@ func (s *Service) ReleaseAndReassign(ctx context.Context, orderID uuid.UUID, exp
 	})
 }
 
-// ListRiderOffers returns active PENDING offers for riderID whose DB deadline has not elapsed.
+// DefaultDeliveryRatePerKMPaise is ₹10.00/km when admin has not configured a custom rate.
+const DefaultDeliveryRatePerKMPaise int64 = 1000
+
+const (
+	offerSpeedMPS   = 20.0 * 1000.0 / 3600.0 // 20 km/h urban average
+	offerPickupDwellS  = 90.0
+	offerDropoffDwellS = 60.0
+)
+
+// GetDeliveryRatePerKMPaise returns the admin-configured dynamic rate per km in paise.
+func (s *Service) GetDeliveryRatePerKMPaise(ctx context.Context) int64 {
+	if s.rdb == nil {
+		return DefaultDeliveryRatePerKMPaise
+	}
+	raw, err := s.rdb.Get(ctx, rds.KeyDeliveryRatePerKM).Result()
+	if err != nil {
+		return DefaultDeliveryRatePerKMPaise
+	}
+	val, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || val <= 0 {
+		return DefaultDeliveryRatePerKMPaise
+	}
+	return val
+}
+
+// SetDeliveryRatePerKMPaise persists the dynamic rate per km (in paise) in Redis.
+func (s *Service) SetDeliveryRatePerKMPaise(ctx context.Context, paise int64) error {
+	if paise <= 0 {
+		return errors.New("rate must be positive")
+	}
+	if s.rdb == nil {
+		return errors.New("redis unavailable")
+	}
+	return s.rdb.Set(ctx, rds.KeyDeliveryRatePerKM, strconv.FormatInt(paise, 10), 0).Err()
+}
+
+// ListRiderOffers returns active PENDING offers for riderID whose DB deadline has not elapsed,
+// enriched with pickup/dropoff coordinates, leg distances, ETAs, and dynamic delivery price.
 func (s *Service) ListRiderOffers(ctx context.Context, riderID uuid.UUID) ([]riders.OfferDTO, *httpapi.APIError) {
+	ratePaise := s.GetDeliveryRatePerKMPaise(ctx)
+	ratePerKM := httpapi.PaiseToRupees(ratePaise)
+
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, order_id, status, round, pickup_distance_m, batch_with_order_id, surge_level, expires_at, created_at
-		FROM dispatch_offers
-		WHERE rider_id = $1 AND status = 'PENDING' AND expires_at > now()
-		ORDER BY created_at DESC
+		SELECT d.id, d.order_id, d.status, d.round, d.pickup_distance_m, d.batch_with_order_id, d.surge_level,
+		       d.expires_at, d.created_at,
+		       u.display_name, r.lat, r.lng, o.dropoff_lat, o.dropoff_lng
+		FROM dispatch_offers d
+		JOIN orders o ON o.id = d.order_id
+		JOIN restaurants r ON r.id = o.restaurant_id
+		JOIN users u ON u.id = o.restaurant_id
+		WHERE d.rider_id = $1 AND d.status = 'PENDING' AND d.expires_at > now()
+		ORDER BY d.created_at DESC
 	`, riderID)
 	if err != nil {
 		return nil, httpapi.ErrInternal()
@@ -928,13 +974,44 @@ func (s *Service) ListRiderOffers(ctx context.Context, riderID uuid.UUID) ([]rid
 			id, oid    uuid.UUID
 			batchID    *uuid.UUID
 			surgeLevel *string
+			restName   string
+			pLat, pLng float64
+			dLat, dLng float64
 			dto        riders.OfferDTO
 		)
-		if err := rows.Scan(&id, &oid, &dto.Status, &dto.Round, &dto.PickupDistanceM, &batchID, &surgeLevel, &dto.ExpiresAt, &dto.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&id, &oid, &dto.Status, &dto.Round, &dto.PickupDistanceM, &batchID, &surgeLevel,
+			&dto.ExpiresAt, &dto.CreatedAt,
+			&restName, &pLat, &pLng, &dLat, &dLng,
+		); err != nil {
 			return nil, httpapi.ErrInternal()
 		}
 		dto.OfferID = id.String()
 		dto.OrderID = oid.String()
+		dto.RestaurantName = restName
+		pickup := geo.Point{Lat: pLat, Lng: pLng}
+		dropoff := geo.Point{Lat: dLat, Lng: dLng}
+		dto.Pickup = &pickup
+		dto.Dropoff = &dropoff
+
+		deliveryDistM := int(math.Round(geo.RoadDistanceMeters(pickup, dropoff)))
+		if deliveryDistM < 0 {
+			deliveryDistM = 0
+		}
+		pickupETAS := int(math.Round(float64(dto.PickupDistanceM) / offerSpeedMPS))
+		deliveryETAS := int(math.Round(float64(deliveryDistM)/offerSpeedMPS + offerDropoffDwellS))
+		totalDistM := dto.PickupDistanceM + deliveryDistM
+		totalETAS := pickupETAS + int(offerPickupDwellS) + deliveryETAS
+		pricePaise := int64(math.Round((float64(totalDistM) / 1000.0) * float64(ratePaise)))
+
+		dto.PickupETAS = pickupETAS
+		dto.DeliveryDistanceM = deliveryDistM
+		dto.DeliveryETAS = deliveryETAS
+		dto.TotalDistanceM = totalDistM
+		dto.TotalETAS = totalETAS
+		dto.RatePerKM = ratePerKM
+		dto.DeliveryPrice = httpapi.PaiseToRupees(pricePaise)
+
 		if batchID != nil {
 			dto.BatchWithOrderID = batchID.String()
 		}

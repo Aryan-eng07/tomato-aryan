@@ -95,7 +95,17 @@ export interface OfferDTO {
   order_id: string;
   status: string;
   round: number;
+  restaurant_name?: string;
+  pickup?: GeoPoint;
+  dropoff?: GeoPoint;
   pickup_distance_m: number;
+  pickup_eta_s?: number;
+  delivery_distance_m?: number;
+  delivery_eta_s?: number;
+  total_distance_m?: number;
+  total_eta_s?: number;
+  rate_per_km?: number;
+  delivery_price?: number;
   batch_with_order_id?: string;
   surge_level?: string;
   stops?: unknown[];

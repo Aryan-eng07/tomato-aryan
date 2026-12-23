@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -164,6 +165,58 @@ func RegisterRoutes(
 		}
 		out := &ridersOut{}
 		out.Body.Riders = list
+		return out, nil
+	})
+
+	// GET /api/ops/pricing
+	type pricingOut struct {
+		Body struct {
+			RatePerKM float64 `json:"rate_per_km"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "ops-get-pricing",
+		Method:      http.MethodGet,
+		Path:        "/api/ops/pricing",
+		Summary:     "Get current dynamic rider delivery payout rate (₹/km)",
+		Tags:        []string{"Ops"},
+		Security:    []map[string][]string{{"bearerAuth": {}}},
+	}, func(ctx context.Context, in *authIn) (*pricingOut, error) {
+		if apiErr := requireAdmin(authSvc, in.Authorization); apiErr != nil {
+			return nil, apiErr
+		}
+		out := &pricingOut{}
+		out.Body.RatePerKM = httpapi.PaiseToRupees(dispatchSvc.GetDeliveryRatePerKMPaise(ctx))
+		return out, nil
+	})
+
+	// PUT /api/ops/pricing
+	type setPricingIn struct {
+		Authorization string `header:"Authorization" doc:"Admin Bearer JWT"`
+		Body          struct {
+			RatePerKM float64 `json:"rate_per_km" minimum:"0.5" maximum:"500" doc:"Delivery payout rate in rupees per km"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "ops-set-pricing",
+		Method:      http.MethodPut,
+		Path:        "/api/ops/pricing",
+		Summary:     "Update dynamic rider delivery payout rate (₹/km)",
+		Tags:        []string{"Ops"},
+		Security:    []map[string][]string{{"bearerAuth": {}}},
+	}, func(ctx context.Context, in *setPricingIn) (*pricingOut, error) {
+		if apiErr := requireAdmin(authSvc, in.Authorization); apiErr != nil {
+			return nil, apiErr
+		}
+		paise, err := httpapi.ParseRupeesToPaise(fmt.Sprintf("%.2f", in.Body.RatePerKM))
+		if err != nil {
+			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, err.Error(), nil)
+		}
+		if err := dispatchSvc.SetDeliveryRatePerKMPaise(ctx, paise); err != nil {
+			return nil, httpapi.ErrInternal()
+		}
+		out := &pricingOut{}
+		out.Body.RatePerKM = httpapi.PaiseToRupees(paise)
 		return out, nil
 	})
 

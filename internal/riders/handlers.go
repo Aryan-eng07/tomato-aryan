@@ -17,21 +17,32 @@ import (
 	"github.com/tomato-live/tomato/internal/auth"
 	"github.com/tomato-live/tomato/internal/httpapi"
 	"github.com/tomato-live/tomato/internal/orders"
+	"github.com/tomato-live/tomato/internal/platform/geo"
 	rds "github.com/tomato-live/tomato/internal/platform/redis"
 )
 
 // OfferDTO represents a pending or active dispatch offer returned to the rider.
 type OfferDTO struct {
-	OfferID          string    `json:"offer_id"`
-	OrderID          string    `json:"order_id"`
-	Status           string    `json:"status"`
-	Round            int       `json:"round"`
-	PickupDistanceM  int       `json:"pickup_distance_m"`
-	BatchWithOrderID string    `json:"batch_with_order_id,omitempty"`
-	SurgeLevel       string    `json:"surge_level,omitempty"`
-	Stops            []any     `json:"stops,omitempty"`
-	ExpiresAt        time.Time `json:"expires_at"`
-	CreatedAt        time.Time `json:"created_at"`
+	OfferID           string     `json:"offer_id"`
+	OrderID           string     `json:"order_id"`
+	Status            string     `json:"status"`
+	Round             int        `json:"round"`
+	RestaurantName    string     `json:"restaurant_name,omitempty"`
+	Pickup            *geo.Point `json:"pickup,omitempty"`
+	Dropoff           *geo.Point `json:"dropoff,omitempty"`
+	PickupDistanceM   int        `json:"pickup_distance_m"`
+	PickupETAS        int        `json:"pickup_eta_s"`
+	DeliveryDistanceM int        `json:"delivery_distance_m"`
+	DeliveryETAS      int        `json:"delivery_eta_s"`
+	TotalDistanceM    int        `json:"total_distance_m"`
+	TotalETAS         int        `json:"total_eta_s"`
+	RatePerKM         float64    `json:"rate_per_km"`
+	DeliveryPrice     float64    `json:"delivery_price"`
+	BatchWithOrderID  string     `json:"batch_with_order_id,omitempty"`
+	SurgeLevel        string     `json:"surge_level,omitempty"`
+	Stops             []any      `json:"stops,omitempty"`
+	ExpiresAt         time.Time  `json:"expires_at"`
+	CreatedAt         time.Time  `json:"created_at"`
 }
 
 // AcceptOfferResult is the response of POST /api/riders/:id/offers/:offerId/accept.

@@ -180,6 +180,49 @@ export const restaurantsApi = {
   },
 };
 
+export const paymentsApi = {
+  async mockCheckout(orderId: string, outcome: 'succeeded' | 'failed' = 'succeeded'): Promise<{ queued: boolean; order_id: string }> {
+    const { data } = await request<{ queued: boolean; order_id: string }>('/api/payments/mock/checkout', {
+      method: 'POST',
+      body: { order_id: orderId, outcome },
+    });
+    return data;
+  },
+
+  async sendSignedWebhook(
+    signatureHeader: string,
+    rawBody: string
+  ): Promise<{ received: boolean; duplicate: boolean }> {
+    const res = await fetch(apiUrl('/api/payments/webhook'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Signature': signatureHeader,
+      },
+      body: rawBody,
+    });
+    const text = await res.text();
+    let json: unknown = null;
+    if (text) {
+      try {
+        json = JSON.parse(text);
+      } catch {
+        json = null;
+      }
+    }
+    if (!res.ok) {
+      const errObj = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
+      const nested = (errObj.error && typeof errObj.error === 'object' ? errObj.error : null) as Record<string, unknown> | null;
+      const code = String(nested?.code || errObj.code || `HTTP_${res.status}`);
+      const message = String(nested?.message || errObj.detail || errObj.message || res.statusText || 'Webhook failed');
+      const requestId = String(nested?.request_id || res.headers.get('X-Request-Id') || '');
+      throw new APIError(res.status, code, message, nested?.details ?? errObj.errors, requestId || undefined);
+    }
+    return json as { received: boolean; duplicate: boolean };
+  },
+};
+
 export const ordersApi = {
   async create(
     token: string,
@@ -316,6 +359,20 @@ export const opsApi = {
       `/api/ops/orders/${encodeURIComponent(orderId)}/reassign`,
       { method: 'POST', token, body: { reason: reason || 'ADMIN_REASSIGN' } }
     );
+    return data;
+  },
+
+  async getPricing(token: string): Promise<{ rate_per_km: number }> {
+    const { data } = await request<{ rate_per_km: number }>('/api/ops/pricing', { token });
+    return data;
+  },
+
+  async setPricing(token: string, ratePerKm: number): Promise<{ rate_per_km: number }> {
+    const { data } = await request<{ rate_per_km: number }>('/api/ops/pricing', {
+      method: 'PUT',
+      token,
+      body: { rate_per_km: ratePerKm },
+    });
     return data;
   },
 };

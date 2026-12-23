@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  CreditCard,
   Minus,
   Plus,
   RefreshCw,
@@ -13,7 +14,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ordersApi, restaurantsApi, supportApi } from '@/lib/api';
+import { ordersApi, paymentsApi, restaurantsApi, supportApi } from '@/lib/api';
+import { signWebhookPayload } from '@/lib/webhook';
 import { useAuth } from '@/lib/auth';
 import { useSSEStream } from '@/lib/sse';
 import { MapMarker, MapView } from '@/components/MapView';
@@ -68,6 +70,17 @@ export const CustomerPage: React.FC = () => {
   const [chatQuestion, setChatQuestion] = useState('');
   const [chatBusy, setChatBusy] = useState(false);
   const [chatHistory, setChatHistory] = useState<Array<{ q: string; res: SupportAskResponse }>>([]);
+
+  // Payment state
+  const [payBusy, setPayBusy] = useState(false);
+  const [showWebhookPay, setShowWebhookPay] = useState(false);
+  const [webhookSecret, setWebhookSecret] = useState(() => {
+    try {
+      return sessionStorage.getItem('tomato_webhook_secret') || '';
+    } catch {
+      return '';
+    }
+  });
 
   const token = session?.token || null;
 
@@ -330,6 +343,73 @@ export const CustomerPage: React.FC = () => {
       fetchOrders();
     } catch (err) {
       pushError(err);
+    }
+  };
+
+  const refreshSelectedOrder = async () => {
+    if (!token || !selectedOrder) return;
+    try {
+      const dto = await ordersApi.get(token, selectedOrder.id);
+      setSelectedOrder(dto);
+      setOrders((prev) => prev.map((o) => (o.id === dto.id ? dto : o)));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleMockPay = async () => {
+    if (!selectedOrder) return;
+    setPayBusy(true);
+    try {
+      await paymentsApi.mockCheckout(selectedOrder.id, 'succeeded');
+      push({
+        title: 'PAYMENT QUEUED',
+        message: 'Mock payment webhook queued. Updating order shortly…',
+        variant: 'highlight',
+      });
+      setTimeout(refreshSelectedOrder, 2000);
+    } catch (err) {
+      setShowWebhookPay(true);
+      pushError(err, 'Mock checkout disabled on backend — use Signed Webhook below.');
+    } finally {
+      setPayBusy(false);
+    }
+  };
+
+  const handleSignedWebhookPay = async (outcome: 'payment.succeeded' | 'payment.failed') => {
+    if (!selectedOrder) return;
+    const secret = webhookSecret.trim();
+    if (!secret) {
+      push({ title: 'SECRET REQUIRED', message: 'Enter your PAYMENT_WEBHOOK_SECRET to sign the test event.', variant: 'error' });
+      return;
+    }
+    try {
+      sessionStorage.setItem('tomato_webhook_secret', secret);
+    } catch {
+      // ignore
+    }
+    setPayBusy(true);
+    try {
+      const rawBody = JSON.stringify({
+        id: `evt_ui_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        type: outcome,
+        data: {
+          order_id: selectedOrder.id,
+          amount: Number(selectedOrder.total.toFixed(2)),
+        },
+      });
+      const sig = await signWebhookPayload(secret, rawBody);
+      const res = await paymentsApi.sendSignedWebhook(sig, rawBody);
+      push({
+        title: res.duplicate ? 'DUPLICATE IGNORED' : outcome === 'payment.succeeded' ? 'PAYMENT SUCCEEDED' : 'PAYMENT FAILED',
+        message: `Webhook delivered for ${selectedOrder.id.slice(0, 8)} (₹${selectedOrder.total.toFixed(2)})`,
+        variant: 'highlight',
+      });
+      await refreshSelectedOrder();
+    } catch (err) {
+      pushError(err);
+    } finally {
+      setPayBusy(false);
     }
   };
 
@@ -713,6 +793,72 @@ export const CustomerPage: React.FC = () => {
                         polyline={trail.length >= 2 ? trail : undefined}
                         className="h-[300px] w-full"
                       />
+
+                      {/* Payment Panel for unpaid orders */}
+                      {selectedOrder.payment_status !== 'PAID' && selectedOrder.status !== 'CANCELLED' && (
+                        <div className="rounded-lg border border-[#dfdfdf]/50 p-4 space-y-3 bg-[#dfdfdf]/[0.03]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <CreditCard className="w-4 h-4 text-[#dfdfdf]" />
+                              <div>
+                                <div className="text-xs font-mono font-bold uppercase tracking-wider">Payment Required</div>
+                                <div className="text-[10px] font-mono text-[#646363]">
+                                  Amount due: ₹{selectedOrder.total.toFixed(2)} · status: {selectedOrder.payment_status}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={handleMockPay}
+                                disabled={payBusy}
+                                className="mono-btn-primary py-1.5 px-3 text-xs"
+                              >
+                                {payBusy ? 'Processing...' : `Pay ₹${selectedOrder.total.toFixed(2)}`}
+                              </button>
+                              <button
+                                onClick={() => setShowWebhookPay((v) => !v)}
+                                className="mono-btn-secondary py-1.5 px-2.5 text-[11px]"
+                              >
+                                {showWebhookPay ? 'Hide Webhook' : 'Signed Webhook'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {showWebhookPay && (
+                            <div className="border-t border-[#646363]/30 pt-3 space-y-2.5">
+                              <div className="text-[10px] font-mono text-[#646363]">
+                                Signs <code className="text-[#dfdfdf]">{"t=<unix>,v1=HMAC-SHA256"}</code> in-browser and sends to{' '}
+                                <code className="text-[#dfdfdf]">POST /api/payments/webhook</code>.
+                              </div>
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="password"
+                                  className="mono-input font-mono text-xs flex-1"
+                                  value={webhookSecret}
+                                  onChange={(e) => setWebhookSecret(e.target.value)}
+                                  placeholder="Enter PAYMENT_WEBHOOK_SECRET (whsec_...)"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={payBusy || !webhookSecret.trim()}
+                                  onClick={() => handleSignedWebhookPay('payment.succeeded')}
+                                  className="mono-btn-primary shrink-0"
+                                >
+                                  Pay Succeeded
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={payBusy || !webhookSecret.trim()}
+                                  onClick={() => handleSignedWebhookPay('payment.failed')}
+                                  className="mono-btn-secondary shrink-0"
+                                >
+                                  Pay Failed
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       <div className="border-t border-[#646363]/30 pt-3 flex flex-wrap gap-2">
                         {selectedOrder.items.map((it, i) => (

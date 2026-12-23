@@ -20,6 +20,8 @@ export const AdminOpsPage: React.FC = () => {
   const [windowParam, setWindowParam] = useState('1h');
   const [loading, setLoading] = useState(false);
   const [busyReassign, setBusyReassign] = useState<string | null>(null);
+  const [ratePerKm, setRatePerKm] = useState('10');
+  const [savingRate, setSavingRate] = useState(false);
 
   const token = session?.token || null;
   const isAdmin = session?.role === 'ADMIN';
@@ -28,18 +30,20 @@ export const AdminOpsPage: React.FC = () => {
     if (!token || !isAdmin) return;
     setLoading(true);
     try {
-      const [inv, rid, srg, dly, ord] = await Promise.all([
+      const [inv, rid, srg, dly, ord, prc] = await Promise.all([
         opsApi.invariants(token),
         opsApi.riders(token),
         opsApi.surge(token),
         opsApi.delays(token, windowParam),
         opsApi.orders(token, lateOnly),
+        opsApi.getPricing(token).catch(() => ({ rate_per_km: 10 })),
       ]);
       setInvariants(inv);
       setRiders(rid);
       setSurge(srg);
       setDelays(dly);
       setOrders(ord);
+      setRatePerKm(String(prc.rate_per_km));
     } catch (err) {
       pushError(err);
     } finally {
@@ -74,6 +78,30 @@ export const AdminOpsPage: React.FC = () => {
       pushError(err);
     } finally {
       setBusyReassign(null);
+    }
+  };
+
+  const handleSaveRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    const val = Number(ratePerKm);
+    if (!Number.isFinite(val) || val <= 0) {
+      push({ title: 'INVALID RATE', message: 'Enter a positive ₹/km value.', variant: 'error' });
+      return;
+    }
+    setSavingRate(true);
+    try {
+      const res = await opsApi.setPricing(token, val);
+      setRatePerKm(String(res.rate_per_km));
+      push({
+        title: 'RATE UPDATED',
+        message: `Dynamic rider delivery rate set to ₹${res.rate_per_km.toFixed(2)}/km`,
+        variant: 'highlight',
+      });
+    } catch (err) {
+      pushError(err);
+    } finally {
+      setSavingRate(false);
     }
   };
 
@@ -150,6 +178,34 @@ export const AdminOpsPage: React.FC = () => {
           })}
         </div>
       </div>
+
+      {/* Dynamic Delivery Pricing */}
+      <form onSubmit={handleSaveRate} className="mono-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xs font-mono font-bold uppercase tracking-wider">Dynamic Delivery Rate</h2>
+          <p className="text-[11px] text-[#646363] mt-0.5 font-mono">
+            Applied to total route distance (pickup + delivery) shown to riders when accepting offers.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center border border-[#646363]/50 rounded-lg bg-[#0c0c0c] px-2.5">
+            <span className="text-xs font-mono text-[#646363] mr-1">₹</span>
+            <input
+              type="number"
+              min="0.5"
+              max="500"
+              step="0.5"
+              value={ratePerKm}
+              onChange={(e) => setRatePerKm(e.target.value)}
+              className="w-20 bg-transparent text-sm font-mono font-bold text-[#dfdfdf] py-1.5 outline-none"
+            />
+            <span className="text-[10px] font-mono text-[#646363] ml-1">/ km</span>
+          </div>
+          <button type="submit" disabled={savingRate} className="mono-btn-primary">
+            {savingRate ? 'Saving...' : 'Save Rate'}
+          </button>
+        </div>
+      </form>
 
       {/* Fleet Map & Surge */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

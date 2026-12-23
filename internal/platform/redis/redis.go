@@ -10,12 +10,13 @@ import (
 
 // Key layout constants matching IMPLEMENTATION_PLAN.md section 8.
 const (
-	KeyRiderGeo       = "rider:geo"
-	KeyRiderSeen      = "rider:seen"
-	KeyDispatchWait   = "dispatch:waiting"
-	DefaultTrackTTL   = 24 * time.Hour
-	DefaultSurgeTTL   = 30 * time.Second
-	RiderTrailMaxKeep = 120
+	KeyRiderGeo          = "rider:geo"
+	KeyRiderSeen         = "rider:seen"
+	KeyDispatchWait      = "dispatch:waiting"
+	KeyDeliveryRatePerKM = "config:delivery_rate_per_km_paise"
+	DefaultTrackTTL      = 24 * time.Hour
+	DefaultSurgeTTL      = 30 * time.Second
+	RiderTrailMaxKeep    = 120
 )
 
 func KeyRiderLoc(riderID string) string    { return "rider:" + riderID + ":loc" }
