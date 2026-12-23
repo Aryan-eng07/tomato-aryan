@@ -320,6 +320,44 @@ func RegisterRoutes(router chi.Router, api huma.API, svc *Service, authSvc *auth
 		return out, nil
 	})
 
+	// GET /api/restaurants/{id}/summary
+	type restSummaryIn struct {
+		ID            string `path:"id" doc:"Restaurant UUID"`
+		Authorization string `header:"Authorization" doc:"Bearer JWT"`
+	}
+	type restSummaryOut struct {
+		Body RestaurantSummaryDTO
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "restaurants-summary",
+		Method:      http.MethodGet,
+		Path:        "/api/restaurants/{id}/summary",
+		Summary:     "Order counts, cancellations/returns, and revenue summary for a restaurant",
+		Tags:        []string{"Restaurants"},
+		Security:    []map[string][]string{{"bearerAuth": {}}},
+	}, func(ctx context.Context, in *restSummaryIn) (*restSummaryOut, error) {
+		raw := strings.TrimSpace(in.Authorization)
+		if strings.HasPrefix(strings.ToLower(raw), "bearer ") {
+			raw = strings.TrimSpace(raw[7:])
+		}
+		p, apiErr := authSvc.VerifyToken(raw)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		rid, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "invalid restaurant id UUID", nil)
+		}
+		if p.Role != auth.RoleAdmin && !(p.Role == auth.RoleRestaurant && p.UserID == rid) {
+			return nil, httpapi.ErrForbidden(httpapi.CodeForbidden, "Only the owning restaurant or admin can view summary")
+		}
+		sum, apiErr := svc.GetRestaurantSummary(ctx, rid)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		return &restSummaryOut{Body: sum}, nil
+	})
+
 	// GET /api/restaurants/{id}/orders
 	type restOrdersIn struct {
 		ID            string `path:"id" doc:"Restaurant UUID"`

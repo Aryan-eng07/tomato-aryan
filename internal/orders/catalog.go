@@ -144,3 +144,54 @@ func (s *Service) DeleteMenuItem(ctx context.Context, restaurantID, itemID uuid.
 	}
 	return nil
 }
+
+// RestaurantSummaryDTO holds aggregate order and revenue metrics for a restaurant.
+type RestaurantSummaryDTO struct {
+	RestaurantID     string  `json:"restaurant_id"`
+	TotalOrders      int     `json:"total_orders"`
+	ActiveOrders     int     `json:"active_orders"`
+	DeliveredOrders  int     `json:"delivered_orders"`
+	CancelledOrders  int     `json:"cancelled_orders"`
+	Orders24H        int     `json:"orders_24h"`
+	TotalRevenue     float64 `json:"total_revenue"`
+	DeliveredRevenue float64 `json:"delivered_revenue"`
+	Revenue24H       float64 `json:"revenue_24h"`
+}
+
+// GetRestaurantSummary computes live order counts and revenue totals directly from PostgreSQL.
+func (s *Service) GetRestaurantSummary(ctx context.Context, restaurantID uuid.UUID) (RestaurantSummaryDTO, *httpapi.APIError) {
+	var sum RestaurantSummaryDTO
+	sum.RestaurantID = restaurantID.String()
+
+	var totalPaise, deliveredPaise, rev24hPaise int64
+	err := s.pool.QueryRow(ctx, `
+		SELECT
+			COUNT(*),
+			COUNT(*) FILTER (WHERE status NOT IN ('DELIVERED','CANCELLED')),
+			COUNT(*) FILTER (WHERE status = 'DELIVERED'),
+			COUNT(*) FILTER (WHERE status = 'CANCELLED'),
+			COUNT(*) FILTER (WHERE created_at >= now() - interval '24 hours'),
+			COALESCE(SUM(total_paise) FILTER (WHERE status <> 'CANCELLED'), 0),
+			COALESCE(SUM(total_paise) FILTER (WHERE status = 'DELIVERED'), 0),
+			COALESCE(SUM(total_paise) FILTER (WHERE status <> 'CANCELLED' AND created_at >= now() - interval '24 hours'), 0)
+		FROM orders
+		WHERE restaurant_id = $1
+	`, restaurantID).Scan(
+		&sum.TotalOrders,
+		&sum.ActiveOrders,
+		&sum.DeliveredOrders,
+		&sum.CancelledOrders,
+		&sum.Orders24H,
+		&totalPaise,
+		&deliveredPaise,
+		&rev24hPaise,
+	)
+	if err != nil {
+		return RestaurantSummaryDTO{}, httpapi.ErrInternal()
+	}
+
+	sum.TotalRevenue = httpapi.PaiseToRupees(totalPaise)
+	sum.DeliveredRevenue = httpapi.PaiseToRupees(deliveredPaise)
+	sum.Revenue24H = httpapi.PaiseToRupees(rev24hPaise)
+	return sum, nil
+}

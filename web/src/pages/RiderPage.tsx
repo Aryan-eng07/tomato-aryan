@@ -6,7 +6,7 @@ import { useSSEStream } from '@/lib/sse';
 import { MapMarker, MapView } from '@/components/MapView';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/Toast';
-import { GeoPoint, OfferDTO, OrderDTO } from '@/lib/types';
+import { GeoPoint, OfferDTO, OrderDTO, RiderEarningsSummaryDTO } from '@/lib/types';
 
 const ROAD_FACTOR = 1.3;
 const AVG_SPEED_MPS = (20.0 * 1000.0) / 3600.0; // 20 km/h urban average
@@ -45,6 +45,7 @@ export const RiderPage: React.FC = () => {
 
   const [offers, setOffers] = useState<OfferDTO[]>([]);
   const [deliveries, setDeliveries] = useState<OrderDTO[]>([]);
+  const [summary, setSummary] = useState<RiderEarningsSummaryDTO | null>(null);
   const [focusedOfferId, setFocusedOfferId] = useState<string | null>(null);
   const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
   const [busyOfferId, setBusyOfferId] = useState<string | null>(null);
@@ -67,12 +68,14 @@ export const RiderPage: React.FC = () => {
   const fetchAll = useCallback(async () => {
     if (!token || !riderId) return;
     try {
-      const [off, ord] = await Promise.all([
+      const [off, ord, sum] = await Promise.all([
         ridersApi.listOffers(token, riderId),
         ordersApi.listMine(token, undefined, 50),
+        ridersApi.summary(token, riderId).catch(() => null),
       ]);
       setOffers(off);
       setDeliveries(ord);
+      if (sum) setSummary(sum);
     } catch (err) {
       pushError(err);
     }
@@ -250,6 +253,39 @@ export const RiderPage: React.FC = () => {
           Refresh
         </button>
       </div>
+
+      {/* Rider Earnings & Distance Summary */}
+      {summary && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Completed Rides</div>
+            <div className="text-xl font-mono font-bold">{summary.completed_rides}</div>
+            <div className="text-[10px] font-mono text-[#646363]">{summary.rides_24h} in 24h</div>
+          </div>
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Active Rides</div>
+            <div className="text-xl font-mono font-bold">{summary.active_rides}</div>
+            <div className="text-[10px] font-mono text-[#646363]">{summary.cancelled_rides} cancelled</div>
+          </div>
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Distance (24h)</div>
+            <div className="text-xl font-mono font-bold">{fmtDist(summary.distance_24h_m)}</div>
+          </div>
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Total Distance</div>
+            <div className="text-xl font-mono font-bold">{fmtDist(summary.total_distance_m)}</div>
+          </div>
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Earned (24h)</div>
+            <div className="text-xl font-mono font-bold">₹{summary.earnings_24h.toFixed(0)}</div>
+          </div>
+          <div className="rounded-xl border border-[#dfdfdf] bg-[#dfdfdf] text-[#0c0c0c] p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase opacity-70">Total Earned</div>
+            <div className="text-xl font-mono font-bold">₹{summary.total_earnings.toFixed(0)}</div>
+            <div className="text-[10px] font-mono opacity-70">₹{summary.rate_per_km.toFixed(2)}/km</div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Offers & Deliveries */}

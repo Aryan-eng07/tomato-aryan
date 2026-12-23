@@ -4,7 +4,7 @@ import { ordersApi, restaurantsApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/Toast';
-import { MenuItemDTO, OrderDTO } from '@/lib/types';
+import { MenuItemDTO, OrderDTO, RestaurantSummaryDTO } from '@/lib/types';
 
 export const RestaurantPage: React.FC = () => {
   const { session } = useAuth();
@@ -13,6 +13,7 @@ export const RestaurantPage: React.FC = () => {
   const [tab, setTab] = useState<'queue' | 'menu'>('queue');
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItemDTO[]>([]);
+  const [summary, setSummary] = useState<RestaurantSummaryDTO | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingMenu, setLoadingMenu] = useState(false);
@@ -32,8 +33,12 @@ export const RestaurantPage: React.FC = () => {
     if (!token || !restaurantId) return;
     setLoading(true);
     try {
-      const list = await ordersApi.listRestaurantOrders(token, restaurantId, statusFilter || undefined, 50);
+      const [list, sum] = await Promise.all([
+        ordersApi.listRestaurantOrders(token, restaurantId, statusFilter || undefined, 50),
+        restaurantsApi.summary(token, restaurantId).catch(() => null),
+      ]);
       setOrders(list);
+      if (sum) setSummary(sum);
     } catch (err) {
       pushError(err);
     } finally {
@@ -185,6 +190,38 @@ export const RestaurantPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Summary KPI Strip */}
+      {summary && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Total Orders</div>
+            <div className="text-xl font-mono font-bold">{summary.total_orders}</div>
+            <div className="text-[10px] font-mono text-[#646363]">{summary.orders_24h} in 24h</div>
+          </div>
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Active</div>
+            <div className="text-xl font-mono font-bold">{summary.active_orders}</div>
+          </div>
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Delivered</div>
+            <div className="text-xl font-mono font-bold">{summary.delivered_orders}</div>
+          </div>
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Returns / Cancelled</div>
+            <div className="text-xl font-mono font-bold">{summary.cancelled_orders}</div>
+          </div>
+          <div className="mono-card p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase text-[#646363]">Revenue (24h)</div>
+            <div className="text-xl font-mono font-bold">₹{summary.revenue_24h.toFixed(0)}</div>
+          </div>
+          <div className="rounded-xl border border-[#dfdfdf] bg-[#dfdfdf] text-[#0c0c0c] p-3.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase opacity-70">Total Revenue</div>
+            <div className="text-xl font-mono font-bold">₹{summary.total_revenue.toFixed(0)}</div>
+            <div className="text-[10px] font-mono opacity-70">₹{summary.delivered_revenue.toFixed(0)} delivered</div>
+          </div>
+        </div>
+      )}
 
       {/* KITCHEN QUEUE TAB */}
       {tab === 'queue' && (

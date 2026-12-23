@@ -53,11 +53,27 @@ type AcceptOfferResult struct {
 	Order   *orders.OrderDTO `json:"order"`
 }
 
+// RiderSummaryDTO holds aggregate ride count, distance, and earnings metrics for a rider.
+type RiderSummaryDTO struct {
+	RiderID        string  `json:"rider_id"`
+	TotalRides     int     `json:"total_rides"`
+	CompletedRides int     `json:"completed_rides"`
+	ActiveRides    int     `json:"active_rides"`
+	CancelledRides int     `json:"cancelled_rides"`
+	Rides24H       int     `json:"rides_24h"`
+	Distance24HM   int     `json:"distance_24h_m"`
+	TotalDistanceM int     `json:"total_distance_m"`
+	RatePerKM      float64 `json:"rate_per_km"`
+	Earnings24H    float64 `json:"earnings_24h"`
+	TotalEarnings  float64 `json:"total_earnings"`
+}
+
 // OfferService is implemented by internal/dispatch.Service.
 type OfferService interface {
 	ListRiderOffers(ctx context.Context, riderID uuid.UUID) ([]OfferDTO, *httpapi.APIError)
 	AcceptOffer(ctx context.Context, riderID, offerID uuid.UUID) (*AcceptOfferResult, *httpapi.APIError)
 	RejectOffer(ctx context.Context, riderID, offerID uuid.UUID) *httpapi.APIError
+	GetRiderSummary(ctx context.Context, riderID uuid.UUID) (*RiderSummaryDTO, *httpapi.APIError)
 }
 
 // RegisterRoutes mounts all rider location, offers, and optional offer-stream endpoints.
@@ -99,6 +115,40 @@ func RegisterRoutes(router chi.Router, api huma.API, locSvc *LocationService, of
 			return
 		}
 		httpapi.WriteJSON(w, http.StatusAccepted, res)
+	})
+
+	// GET /api/riders/{id}/summary
+	type riderSummaryIn struct {
+		ID            string `path:"id" doc:"Rider UUID"`
+		Authorization string `header:"Authorization" doc:"Bearer JWT"`
+	}
+	type riderSummaryOut struct {
+		Body *RiderSummaryDTO
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "riders-summary",
+		Method:      http.MethodGet,
+		Path:        "/api/riders/{id}/summary",
+		Summary:     "Ride counts, 24h/total distance travelled, and dynamic earnings summary for a rider",
+		Tags:        []string{"Riders"},
+		Security:    []map[string][]string{{"bearerAuth": {}}},
+	}, func(ctx context.Context, in *riderSummaryIn) (*riderSummaryOut, error) {
+		p, apiErr := verifyHeader(authSvc, in.Authorization)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		rid, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "invalid rider id UUID", nil)
+		}
+		if p.Role != auth.RoleAdmin && !(p.Role == auth.RoleRider && p.UserID == rid) {
+			return nil, httpapi.ErrForbidden(httpapi.CodeForbidden, "Cannot view another rider's summary")
+		}
+		sum, apiErr := offerSvc.GetRiderSummary(ctx, rid)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		return &riderSummaryOut{Body: sum}, nil
 	})
 
 	// GET /api/riders/{id}/offers

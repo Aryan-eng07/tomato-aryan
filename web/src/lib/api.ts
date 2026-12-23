@@ -12,6 +12,8 @@ import {
   OrderDTO,
   ReadyResponse,
   RestaurantDTO,
+  RestaurantSummaryDTO,
+  RiderEarningsSummaryDTO,
   SupportAskResponse,
   SurgeCell,
   UserRole,
@@ -178,6 +180,14 @@ export const restaurantsApi = {
     );
     return data;
   },
+
+  async summary(token: string, restaurantId: string): Promise<RestaurantSummaryDTO> {
+    const { data } = await request<RestaurantSummaryDTO>(
+      `/api/restaurants/${encodeURIComponent(restaurantId)}/summary`,
+      { token }
+    );
+    return data;
+  },
 };
 
 export const paymentsApi = {
@@ -307,6 +317,14 @@ export const ridersApi = {
     const { data } = await request<{ offer_id: string; status: string }>(
       `/api/riders/${encodeURIComponent(riderId)}/offers/${encodeURIComponent(offerId)}/reject`,
       { method: 'POST', token }
+    );
+    return data;
+  },
+
+  async summary(token: string, riderId: string): Promise<RiderEarningsSummaryDTO> {
+    const { data } = await request<RiderEarningsSummaryDTO>(
+      `/api/riders/${encodeURIComponent(riderId)}/summary`,
+      { token }
     );
     return data;
   },

@@ -946,6 +946,84 @@ func (s *Service) SetDeliveryRatePerKMPaise(ctx context.Context, paise int64) er
 	return s.rdb.Set(ctx, rds.KeyDeliveryRatePerKM, strconv.FormatInt(paise, 10), 0).Err()
 }
 
+// GetRiderSummary computes total/24h rides, road distance covered, and earnings at current ₹/km rate.
+func (s *Service) GetRiderSummary(ctx context.Context, riderID uuid.UUID) (*riders.RiderSummaryDTO, *httpapi.APIError) {
+	ratePaise := s.GetDeliveryRatePerKMPaise(ctx)
+	ratePerKM := httpapi.PaiseToRupees(ratePaise)
+	cutoff := s.clk.Now().Add(-24 * time.Hour)
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT o.status, o.created_at, o.delivered_at,
+		       r.lat, r.lng, o.dropoff_lat, o.dropoff_lng,
+		       COALESCE((
+		           SELECT d.pickup_distance_m
+		           FROM dispatch_offers d
+		           WHERE d.order_id = o.id AND d.rider_id = $1 AND d.status = 'ACCEPTED'
+		           ORDER BY d.responded_at DESC NULLS LAST
+		           LIMIT 1
+		       ), 0)
+		FROM orders o
+		JOIN restaurants r ON r.id = o.restaurant_id
+		WHERE o.rider_id = $1
+	`, riderID)
+	if err != nil {
+		return nil, httpapi.ErrInternal()
+	}
+	defer rows.Close()
+
+	sum := &riders.RiderSummaryDTO{
+		RiderID:   riderID.String(),
+		RatePerKM: ratePerKM,
+	}
+	var totalDistM, dist24hM int64
+	for rows.Next() {
+		var (
+			status      string
+			createdAt   time.Time
+			deliveredAt *time.Time
+			pLat, pLng  float64
+			dLat, dLng  float64
+			pickupDistM int
+		)
+		if err := rows.Scan(&status, &createdAt, &deliveredAt, &pLat, &pLng, &dLat, &dLng, &pickupDistM); err != nil {
+			return nil, httpapi.ErrInternal()
+		}
+		sum.TotalRides++
+		refTime := createdAt
+		if deliveredAt != nil {
+			refTime = *deliveredAt
+		}
+		in24h := !refTime.Before(cutoff)
+
+		switch status {
+		case "DELIVERED":
+			sum.CompletedRides++
+			if in24h {
+				sum.Rides24H++
+			}
+			deliveryDistM := int64(math.Round(geo.RoadDistanceMeters(
+				geo.Point{Lat: pLat, Lng: pLng},
+				geo.Point{Lat: dLat, Lng: dLng},
+			)))
+			tripM := int64(pickupDistM) + deliveryDistM
+			totalDistM += tripM
+			if in24h {
+				dist24hM += tripM
+			}
+		case "CANCELLED":
+			sum.CancelledRides++
+		default:
+			sum.ActiveRides++
+		}
+	}
+
+	sum.TotalDistanceM = int(totalDistM)
+	sum.Distance24HM = int(dist24hM)
+	sum.TotalEarnings = httpapi.PaiseToRupees(int64(math.Round((float64(totalDistM) / 1000.0) * float64(ratePaise))))
+	sum.Earnings24H = httpapi.PaiseToRupees(int64(math.Round((float64(dist24hM) / 1000.0) * float64(ratePaise))))
+	return sum, nil
+}
+
 // ListRiderOffers returns active PENDING offers for riderID whose DB deadline has not elapsed,
 // enriched with pickup/dropoff coordinates, leg distances, ETAs, and dynamic delivery price.
 func (s *Service) ListRiderOffers(ctx context.Context, riderID uuid.UUID) ([]riders.OfferDTO, *httpapi.APIError) {

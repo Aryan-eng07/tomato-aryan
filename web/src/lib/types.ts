@@ -224,6 +224,32 @@ export interface MenuItemDTO {
   available: boolean;
 }
 
+export interface RestaurantSummaryDTO {
+  restaurant_id: string;
+  total_orders: number;
+  active_orders: number;
+  delivered_orders: number;
+  cancelled_orders: number;
+  orders_24h: number;
+  total_revenue: number;
+  delivered_revenue: number;
+  revenue_24h: number;
+}
+
+export interface RiderEarningsSummaryDTO {
+  rider_id: string;
+  total_rides: number;
+  completed_rides: number;
+  active_rides: number;
+  cancelled_rides: number;
+  rides_24h: number;
+  distance_24h_m: number;
+  total_distance_m: number;
+  rate_per_km: number;
+  earnings_24h: number;
+  total_earnings: number;
+}
+
 export interface APIErrorPayload {
   error?: {
     code?: string;
