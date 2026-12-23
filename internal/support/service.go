@@ -55,7 +55,9 @@ func NewService(cfg config.Config, pool *pgxpool.Pool, orderSvc *orders.Service,
 		clk = clock.RealClock{}
 	}
 	var llm LLMClient
-	if strings.TrimSpace(cfg.AnthropicAPIKey) != "" {
+	if strings.TrimSpace(cfg.GroqAPIKey) != "" {
+		llm = NewGroqClient(cfg.GroqAPIKey, cfg.GroqModel, cfg.GroqReasoningEffort, cfg.LLMTimeout)
+	} else if strings.TrimSpace(cfg.AnthropicAPIKey) != "" {
 		llm = NewAnthropicClient(cfg.AnthropicAPIKey, cfg.LLMModel, cfg.LLMTimeout)
 	}
 	return &Service{
@@ -216,6 +218,11 @@ func (s *Service) makeToolExecutor(p auth.Principal, orderDTO *orders.OrderDTO, 
 				"status":          orderDTO.Status,
 				"dispatch_status": orderDTO.DispatchStatus,
 				"payment_status":  orderDTO.PaymentStatus,
+				"total":           orderDTO.Total,
+				"subtotal":        orderDTO.Subtotal,
+				"delivery_fee":    orderDTO.DeliveryFee,
+				"currency":        orderDTO.Currency,
+				"items":           orderDTO.Items,
 				"promised_at":     orderDTO.PromisedDeliveryAt,
 			}, nil
 		case "get_order_timeline":

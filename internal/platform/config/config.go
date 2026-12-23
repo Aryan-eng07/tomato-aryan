@@ -58,9 +58,12 @@ type Config struct {
 	SSEKeepalive         time.Duration
 
 	// AI support
-	AnthropicAPIKey string
-	LLMModel        string
-	LLMTimeout      time.Duration
+	AnthropicAPIKey     string
+	GroqAPIKey          string
+	GroqModel           string
+	GroqReasoningEffort string
+	LLMModel            string
+	LLMTimeout          time.Duration
 }
 
 // Load reads configuration from environment variables with safe defaults.
@@ -99,6 +102,9 @@ func Load() (Config, error) {
 		SSEMaxStreamsTotal:     getEnvInt("SSE_MAX_STREAMS_TOTAL", 1000),
 		SSEKeepalive:           time.Duration(getEnvInt("SSE_KEEPALIVE_S", 15)) * time.Second,
 		AnthropicAPIKey:        getEnv("ANTHROPIC_API_KEY", ""),
+		GroqAPIKey:             getEnv("GROQ_API_KEY", ""),
+		GroqModel:              getEnv("GROQ_MODEL", "openai/gpt-oss-120b"),
+		GroqReasoningEffort:    getEnv("GROQ_REASONING_EFFORT", "low"),
 		LLMModel:               getEnv("LLM_MODEL", "claude-opus-5-5"),
 		LLMTimeout:             time.Duration(getEnvInt("LLM_TIMEOUT_MS", 10000)) * time.Millisecond,
 	}
