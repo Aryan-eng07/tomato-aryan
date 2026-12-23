@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -249,6 +250,10 @@ func (s *Service) makeToolExecutor(p auth.Principal, orderDTO *orders.OrderDTO, 
 }
 
 func buildFacts(o *orders.OrderDTO, delay delays.Result, offersSent int, now time.Time) Facts {
+	parts := make([]string, 0, len(o.Items))
+	for _, it := range o.Items {
+		parts = append(parts, fmt.Sprintf("%dx %s", it.Quantity, it.Name))
+	}
 	f := Facts{
 		Status:             o.Status,
 		DispatchStatus:     o.DispatchStatus,
@@ -256,6 +261,11 @@ func buildFacts(o *orders.OrderDTO, delay delays.Result, offersSent int, now tim
 		PromisedDeliveryAt: o.PromisedDeliveryAt,
 		IsLate:             delay.IsLate,
 		OffersSent:         offersSent,
+		Total:              o.Total,
+		Subtotal:           o.Subtotal,
+		DeliveryFee:        o.DeliveryFee,
+		Currency:           o.Currency,
+		ItemsSummary:       strings.Join(parts, ", "),
 	}
 	if o.ETA != nil {
 		f.ETASeconds = o.ETA.Seconds

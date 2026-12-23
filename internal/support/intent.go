@@ -16,6 +16,7 @@ const (
 	IntentWhyLate        = "WHY_LATE"
 	IntentETA            = "ETA"
 	IntentRiderAssigned  = "RIDER_ASSIGNED"
+	IntentPrice          = "PRICE"
 	IntentOther          = "OTHER"
 )
 
@@ -23,6 +24,8 @@ const (
 func ClassifyIntent(question string) string {
 	q := strings.ToLower(strings.TrimSpace(question))
 	switch {
+	case strings.Contains(q, "price") || strings.Contains(q, "cost") || strings.Contains(q, "total") || strings.Contains(q, "amount") || strings.Contains(q, "bill") || strings.Contains(q, "how much") || strings.Contains(q, "charge") || strings.Contains(q, "paid"):
+		return IntentPrice
 	case strings.Contains(q, "late") || strings.Contains(q, "delay") || strings.Contains(q, "taking so long") || strings.Contains(q, "slow"):
 		return IntentWhyLate
 	case strings.Contains(q, "eta") || strings.Contains(q, "when") || strings.Contains(q, "how long") || strings.Contains(q, "arrive") || strings.Contains(q, "reach"):
@@ -47,6 +50,11 @@ type Facts struct {
 	PromisedDeliveryAt time.Time  `json:"promised_delivery_at"`
 	IsLate             bool       `json:"is_late"`
 	OffersSent         int        `json:"offers_sent,omitempty"`
+	Total              float64    `json:"total,omitempty"`
+	Subtotal           float64    `json:"subtotal,omitempty"`
+	DeliveryFee        float64    `json:"delivery_fee,omitempty"`
+	Currency           string     `json:"currency,omitempty"`
+	ItemsSummary       string     `json:"items_summary,omitempty"`
 }
 
 type RiderFacts struct {
@@ -106,6 +114,13 @@ func RenderTemplate(intent string, facts Facts, delay delays.Result) string {
 	etaTime := ""
 	if facts.ETAAt != nil {
 		etaTime = facts.ETAAt.UTC().Format("15:04 UTC")
+	}
+
+	if intent == IntentPrice {
+		if facts.ItemsSummary != "" {
+			return fmt.Sprintf("Your order is %s. Total: ₹%.2f (%s). Payment status: %s.", facts.Status, facts.Total, facts.ItemsSummary, facts.PaymentStatus)
+		}
+		return fmt.Sprintf("Your order is %s. Total: ₹%.2f (subtotal ₹%.2f, delivery fee ₹%.2f). Payment status: %s.", facts.Status, facts.Total, facts.Subtotal, facts.DeliveryFee, facts.PaymentStatus)
 	}
 
 	if intent == IntentWhyLate {

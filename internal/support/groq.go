@@ -136,7 +136,7 @@ func (c *GroqClient) RunSupportLoop(ctx context.Context, question string, orderI
 			Temperature:     0,
 			TopP:            1,
 			Seed:            42,
-			MaxTokens:       512,
+			MaxTokens:       1024,
 			ReasoningEffort: c.reasoningEffort,
 		}
 
