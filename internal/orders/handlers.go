@@ -165,6 +165,60 @@ func RegisterRoutes(router chi.Router, api huma.API, svc *Service, authSvc *auth
 		return out, nil
 	})
 
+	// GET /api/restaurants
+	type listRestIn struct {
+		Limit int `query:"limit" default:"50" minimum:"1" maximum:"200"`
+	}
+	type listRestOut struct {
+		Body struct {
+			Restaurants []RestaurantDTO `json:"restaurants"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "restaurants-list",
+		Method:      http.MethodGet,
+		Path:        "/api/restaurants",
+		Summary:     "List restaurants available for ordering",
+		Tags:        []string{"Restaurants"},
+	}, func(ctx context.Context, in *listRestIn) (*listRestOut, error) {
+		list, apiErr := svc.ListRestaurants(ctx, in.Limit)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		out := &listRestOut{}
+		out.Body.Restaurants = list
+		return out, nil
+	})
+
+	// GET /api/restaurants/{id}/menu
+	type restMenuIn struct {
+		ID string `path:"id" doc:"Restaurant UUID"`
+	}
+	type restMenuOut struct {
+		Body struct {
+			Items []MenuItemDTO `json:"items"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "restaurants-menu",
+		Method:      http.MethodGet,
+		Path:        "/api/restaurants/{id}/menu",
+		Summary:     "List available menu items for a restaurant",
+		Tags:        []string{"Restaurants"},
+	}, func(ctx context.Context, in *restMenuIn) (*restMenuOut, error) {
+		rid, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "invalid restaurant id UUID", nil)
+		}
+		items, apiErr := svc.ListRestaurantMenu(ctx, rid)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		out := &restMenuOut{}
+		out.Body.Items = items
+		return out, nil
+	})
+
 	// GET /api/restaurants/{id}/orders
 	type restOrdersIn struct {
 		ID            string `path:"id" doc:"Restaurant UUID"`

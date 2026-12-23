@@ -1,0 +1,94 @@
+package orders
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/tomato-live/tomato/internal/httpapi"
+)
+
+// RestaurantDTO represents a public restaurant listing entry.
+type RestaurantDTO struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Lat           float64 `json:"lat"`
+	Lng           float64 `json:"lng"`
+	PrepEstimateS int     `json:"prep_estimate_s"`
+}
+
+// MenuItemDTO represents an available menu item for a restaurant.
+type MenuItemDTO struct {
+	ID           string  `json:"id"`
+	RestaurantID string  `json:"restaurant_id"`
+	Name         string  `json:"name"`
+	Price        float64 `json:"price"`
+	Available    bool    `json:"available"`
+}
+
+// ListRestaurants returns restaurants joined with their display name from users.
+func (s *Service) ListRestaurants(ctx context.Context, limit int) ([]RestaurantDTO, *httpapi.APIError) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT r.id, u.display_name, r.lat, r.lng, r.prep_estimate_s
+		FROM restaurants r
+		JOIN users u ON u.id = r.id
+		ORDER BY u.created_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, httpapi.ErrInternal()
+	}
+	defer rows.Close()
+
+	list := make([]RestaurantDTO, 0)
+	for rows.Next() {
+		var rid uuid.UUID
+		var d RestaurantDTO
+		if err := rows.Scan(&rid, &d.Name, &d.Lat, &d.Lng, &d.PrepEstimateS); err != nil {
+			return nil, httpapi.ErrInternal()
+		}
+		d.ID = rid.String()
+		list = append(list, d)
+	}
+	return list, nil
+}
+
+// ListRestaurantMenu returns available menu items for the given restaurant UUID.
+func (s *Service) ListRestaurantMenu(ctx context.Context, restaurantID uuid.UUID) ([]MenuItemDTO, *httpapi.APIError) {
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM restaurants WHERE id = $1)`, restaurantID).Scan(&exists); err != nil {
+		return nil, httpapi.ErrInternal()
+	}
+	if !exists {
+		return nil, httpapi.ErrNotFound(httpapi.CodeNotFound, "Restaurant not found")
+	}
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, restaurant_id, name, price_paise, available
+		FROM menu_items
+		WHERE restaurant_id = $1 AND available = true
+		ORDER BY created_at ASC, name ASC
+	`, restaurantID)
+	if err != nil {
+		return nil, httpapi.ErrInternal()
+	}
+	defer rows.Close()
+
+	items := make([]MenuItemDTO, 0)
+	for rows.Next() {
+		var id, rid uuid.UUID
+		var paise int64
+		var m MenuItemDTO
+		if err := rows.Scan(&id, &rid, &m.Name, &paise, &m.Available); err != nil {
+			return nil, httpapi.ErrInternal()
+		}
+		m.ID = id.String()
+		m.RestaurantID = rid.String()
+		m.Price = httpapi.PaiseToRupees(paise)
+		items = append(items, m)
+	}
+	return items, nil
+}
