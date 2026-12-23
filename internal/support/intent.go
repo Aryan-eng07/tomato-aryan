@@ -38,15 +38,15 @@ func ClassifyIntent(question string) string {
 
 // Facts is the authoritative server-built data bundle attached to every support response.
 type Facts struct {
-	Status             string          `json:"status"`
-	DispatchStatus     string          `json:"dispatch_status"`
-	PaymentStatus      string          `json:"payment_status"`
-	ETASeconds         int             `json:"eta_seconds"`
-	ETAAt              *time.Time      `json:"eta_at,omitempty"`
-	Rider              RiderFacts      `json:"rider"`
-	PromisedDeliveryAt time.Time       `json:"promised_delivery_at"`
-	IsLate             bool            `json:"is_late"`
-	OffersSent         int             `json:"offers_sent,omitempty"`
+	Status             string     `json:"status"`
+	DispatchStatus     string     `json:"dispatch_status"`
+	PaymentStatus      string     `json:"payment_status"`
+	ETASeconds         int        `json:"eta_seconds"`
+	ETAAt              *time.Time `json:"eta_at,omitempty"`
+	Rider              RiderFacts `json:"rider"`
+	PromisedDeliveryAt time.Time  `json:"promised_delivery_at"`
+	IsLate             bool       `json:"is_late"`
+	OffersSent         int        `json:"offers_sent,omitempty"`
 }
 
 type RiderFacts struct {

@@ -7,15 +7,15 @@ import (
 )
 
 const (
-	MaxBatchPickupGapM      = 500.0
-	MaxRiderFromPickupM     = 300.0
-	MaxBatchDetourNormalM   = 1500.0
-	MaxBatchDetourSurgeM    = 3000.0
-	MaxBatchDelayExistingS  = 300.0 // 5 minutes
-	BatchBonusNormalM       = 500.0
-	BatchBonusSurgeM        = 1500.0
-	DefaultBatchSpeedMPS    = 20.0 * 1000.0 / 3600.0
-	BatchDropoffDwellS      = 60.0
+	MaxBatchPickupGapM     = 500.0
+	MaxRiderFromPickupM    = 300.0
+	MaxBatchDetourNormalM  = 1500.0
+	MaxBatchDetourSurgeM   = 3000.0
+	MaxBatchDelayExistingS = 300.0 // 5 minutes
+	BatchBonusNormalM      = 500.0
+	BatchBonusSurgeM       = 1500.0
+	DefaultBatchSpeedMPS   = 20.0 * 1000.0 / 3600.0
+	BatchDropoffDwellS     = 60.0
 )
 
 // RouteStop describes a stop along a batched rider route.
@@ -28,10 +28,10 @@ type RouteStop struct {
 
 // ActiveOrderRef captures an existing assigned order held by a candidate rider.
 type ActiveOrderRef struct {
-	OrderID      uuid.UUID
-	Status       string // READY | PICKED_UP
-	Pickup       geo.Point
-	Dropoff      geo.Point
+	OrderID uuid.UUID
+	Status  string // READY | PICKED_UP
+	Pickup  geo.Point
+	Dropoff geo.Point
 }
 
 // BatchPlan captures the decision to batch new order B with a rider's existing order A.

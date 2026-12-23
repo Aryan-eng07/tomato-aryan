@@ -84,11 +84,11 @@ func (c *Client) Enqueue(msg HubMessage) {
 // Hub maintains one shared Redis pub/sub connection per API replica and fans out
 // order channel messages to local SSE clients.
 type Hub struct {
-	rdb          *goredis.Client
-	metrics      *metrics.Metrics
-	log          *slog.Logger
-	maxPerUser   int
-	maxTotal     int
+	rdb        *goredis.Client
+	metrics    *metrics.Metrics
+	log        *slog.Logger
+	maxPerUser int
+	maxTotal   int
 
 	mu           sync.Mutex
 	pubsub       *goredis.PubSub

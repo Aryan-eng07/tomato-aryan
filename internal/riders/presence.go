@@ -27,12 +27,12 @@ type OfflineOfferHandler interface {
 
 // PresenceSweeper detects riders silent past RiderOfflineAfter and acts immediately (§11).
 type PresenceSweeper struct {
-	cfg     config.Config
-	pool    *pgxpool.Pool
-	rdb     *goredis.Client
-	clk     clock.Clock
-	offers  OfflineOfferHandler
-	log     *slog.Logger
+	cfg    config.Config
+	pool   *pgxpool.Pool
+	rdb    *goredis.Client
+	clk    clock.Clock
+	offers OfflineOfferHandler
+	log    *slog.Logger
 }
 
 func NewPresenceSweeper(cfg config.Config, pool *pgxpool.Pool, rdb *goredis.Client, clk clock.Clock, log *slog.Logger) *PresenceSweeper {

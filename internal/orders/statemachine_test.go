@@ -28,13 +28,13 @@ func TestValidateTransition_AllPairsAndGuards(t *testing.T) {
 	}
 
 	cases := []struct {
-		name      string
-		state     OrderState
-		to        string
-		actor     Actor
-		wantNoOp  bool
-		wantStat  int
-		wantCode  string
+		name     string
+		state    OrderState
+		to       string
+		actor    Actor
+		wantNoOp bool
+		wantStat int
+		wantCode string
 	}{
 		{"placed->accepted unpaid restaurant", base(StatusPlaced, PayPending, nil), StatusAccepted, Actor{Kind: ActorRestaurant, ID: &restID}, false, http.StatusConflict, httpapi.CodePaymentRequired},
 		{"placed->accepted paid restaurant", base(StatusPlaced, PayPaid, nil), StatusAccepted, Actor{Kind: ActorRestaurant, ID: &restID}, false, 0, ""},

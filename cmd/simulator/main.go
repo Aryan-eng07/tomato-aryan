@@ -47,22 +47,22 @@ type actorSet struct {
 }
 
 type summary struct {
-	Profile            string         `json:"profile"`
-	OrdersCreated      int64          `json:"orders_created"`
-	DuplicatesReplayed int64          `json:"duplicates_replayed"`
-	WebhooksSent       int64          `json:"webhooks_sent"`
-	DuplicateWebhooks  int64          `json:"duplicate_webhooks"`
-	OffersAccepted     int64          `json:"offers_accepted"`
-	OffersExpired      int64          `json:"offers_expired"`
-	OffersRejected     int64          `json:"offers_rejected"`
-	DoubleAssignments  int64          `json:"double_assignments"`
-	CapacityViolations int64          `json:"capacity_violations"`
-	DeliveredCount     int64          `json:"delivered_count"`
-	StillUnassigned    int64          `json:"still_unassigned"`
-	ReadyToAssignP50MS int64          `json:"ready_to_assign_p50_ms"`
-	ReadyToAssignP95MS int64          `json:"ready_to_assign_p95_ms"`
-	SSELagP95MS        int64          `json:"sse_lag_p95_ms"`
-	InvariantsOK       *bool          `json:"invariants_ok,omitempty"`
+	Profile            string `json:"profile"`
+	OrdersCreated      int64  `json:"orders_created"`
+	DuplicatesReplayed int64  `json:"duplicates_replayed"`
+	WebhooksSent       int64  `json:"webhooks_sent"`
+	DuplicateWebhooks  int64  `json:"duplicate_webhooks"`
+	OffersAccepted     int64  `json:"offers_accepted"`
+	OffersExpired      int64  `json:"offers_expired"`
+	OffersRejected     int64  `json:"offers_rejected"`
+	DoubleAssignments  int64  `json:"double_assignments"`
+	CapacityViolations int64  `json:"capacity_violations"`
+	DeliveredCount     int64  `json:"delivered_count"`
+	StillUnassigned    int64  `json:"still_unassigned"`
+	ReadyToAssignP50MS int64  `json:"ready_to_assign_p50_ms"`
+	ReadyToAssignP95MS int64  `json:"ready_to_assign_p95_ms"`
+	SSELagP95MS        int64  `json:"sse_lag_p95_ms"`
+	InvariantsOK       *bool  `json:"invariants_ok,omitempty"`
 }
 
 func main() {

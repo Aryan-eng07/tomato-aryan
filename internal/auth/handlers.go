@@ -66,11 +66,11 @@ func RegisterRoutes(api huma.API, pool *pgxpool.Pool, svc *Service, rl *httpapi.
 	}
 
 	huma.Register(api, huma.Operation{
-		OperationID: "auth-register",
-		Method:      http.MethodPost,
-		Path:        "/api/auth/register",
-		Summary:     "Register a customer, restaurant, or rider account",
-		Tags:        []string{"Auth"},
+		OperationID:   "auth-register",
+		Method:        http.MethodPost,
+		Path:          "/api/auth/register",
+		Summary:       "Register a customer, restaurant, or rider account",
+		Tags:          []string{"Auth"},
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, input *registerReq) (*authResp, error) {
 		role := strings.ToUpper(strings.TrimSpace(input.Body.Role))

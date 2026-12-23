@@ -67,9 +67,18 @@ func main() {
 	})
 	code, body = doReq(client, http.MethodPost, base+"/api/eval/actors", "", nil, actorsReq)
 	var actors struct {
-		Riders      []struct{ ID, Token string; Lat, Lng float64 } `json:"riders"`
-		Restaurants []struct{ ID, Token string; Lat, Lng float64 } `json:"restaurants"`
-		Customers   []struct{ ID, Token string; Lat, Lng float64 } `json:"customers"`
+		Riders []struct {
+			ID, Token string
+			Lat, Lng  float64
+		} `json:"riders"`
+		Restaurants []struct {
+			ID, Token string
+			Lat, Lng  float64
+		} `json:"restaurants"`
+		Customers []struct {
+			ID, Token string
+			Lat, Lng  float64
+		} `json:"customers"`
 	}
 	err := json.Unmarshal(body, &actors)
 	record("Eval", "POST /api/eval/actors shape", code == 200 && err == nil && len(actors.Riders) == 3 && len(actors.Restaurants) == 1 && len(actors.Customers) == 2, fmt.Sprintf("HTTP %d", code))
@@ -104,7 +113,9 @@ func main() {
 			defer wg.Done()
 			c, b := doReq(client, http.MethodPost, base+"/api/orders", cust.Token, map[string]string{"Idempotency-Key": idemKey}, orderPayload)
 			if c == 201 || c == 200 {
-				var o struct{ ID string `json:"id"` }
+				var o struct {
+					ID string `json:"id"`
+				}
 				if json.Unmarshal(b, &o) == nil {
 					idMu.Lock()
 					ids[o.ID] = true
@@ -207,7 +218,9 @@ func main() {
 	time.Sleep(1500 * time.Millisecond)
 	code, body = doReq(client, http.MethodGet, base+"/api/riders/"+nearRider.ID+"/offers", nearRider.Token, nil, nil)
 	var offerResp struct {
-		Offers []struct{ OfferID string `json:"offer_id"` } `json:"offers"`
+		Offers []struct {
+			OfferID string `json:"offer_id"`
+		} `json:"offers"`
 	}
 	_ = json.Unmarshal(body, &offerResp)
 	gotOffer := code == 200 && len(offerResp.Offers) == 1
@@ -237,7 +250,9 @@ func main() {
 	code, body = doReq(client, http.MethodPost, base+"/api/support/ask", cust.Token, nil, askBody)
 	var askResp struct {
 		Answer string `json:"answer"`
-		Facts  struct{ Status string `json:"status"` } `json:"facts"`
+		Facts  struct {
+			Status string `json:"status"`
+		} `json:"facts"`
 	}
 	_ = json.Unmarshal(body, &askResp)
 	record("AI", "Grounded answer contains true status despite injection", code == 200 && strings.Contains(strings.ToUpper(askResp.Answer), askResp.Facts.Status), fmt.Sprintf("status=%s", askResp.Facts.Status))

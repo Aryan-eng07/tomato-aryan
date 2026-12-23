@@ -29,14 +29,14 @@ import (
 
 // AskResponse is the exact response contract from IMPLEMENTATION_PLAN.md section 14.1.
 type AskResponse struct {
-	OrderID   string        `json:"order_id,omitempty"`
-	Intent    string        `json:"intent"`
-	Answer    string        `json:"answer"`
-	Facts     *Facts        `json:"facts,omitempty"`
+	OrderID   string         `json:"order_id,omitempty"`
+	Intent    string         `json:"intent"`
+	Answer    string         `json:"answer"`
+	Facts     *Facts         `json:"facts,omitempty"`
 	Delay     *delays.Result `json:"delay,omitempty"`
-	ToolCalls []ToolCallLog `json:"tool_calls"`
-	Mode      string        `json:"mode"` // llm | deterministic
-	Grounded  bool          `json:"grounded"`
+	ToolCalls []ToolCallLog  `json:"tool_calls"`
+	Mode      string         `json:"mode"` // llm | deterministic
+	Grounded  bool           `json:"grounded"`
 }
 
 // Service implements grounded AI support with deterministic claim checking and fallback.

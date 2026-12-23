@@ -40,10 +40,10 @@ type ETALookup interface {
 
 // NormalizedCreateRequest is the canonical DTO produced after lenient alias mapping.
 type NormalizedCreateRequest struct {
-	RestaurantID  uuid.UUID            `json:"restaurant_id"`
-	Items         []NormalizedItem     `json:"items"`
-	Dropoff       *geo.Point           `json:"dropoff,omitempty"`
-	FallbackTotal *int64               `json:"fallback_total_paise,omitempty"`
+	RestaurantID  uuid.UUID        `json:"restaurant_id"`
+	Items         []NormalizedItem `json:"items"`
+	Dropoff       *geo.Point       `json:"dropoff,omitempty"`
+	FallbackTotal *int64           `json:"fallback_total_paise,omitempty"`
 }
 
 // NormalizedItem is a canonical order line item before catalog pricing.
@@ -315,12 +315,12 @@ type ETADTO struct {
 }
 
 type TimelineEventDTO struct {
-	Kind      string         `json:"kind"`
-	From      string         `json:"from,omitempty"`
-	To        string         `json:"to,omitempty"`
-	At        time.Time      `json:"at"`
-	Actor     string         `json:"actor,omitempty"`
-	Data      map[string]any `json:"data,omitempty"`
+	Kind  string         `json:"kind"`
+	From  string         `json:"from,omitempty"`
+	To    string         `json:"to,omitempty"`
+	At    time.Time      `json:"at"`
+	Actor string         `json:"actor,omitempty"`
+	Data  map[string]any `json:"data,omitempty"`
 }
 
 type OrderDTO struct {

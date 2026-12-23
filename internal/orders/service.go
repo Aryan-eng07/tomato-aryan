@@ -62,10 +62,10 @@ func NewService(cfg config.Config, pool *pgxpool.Pool, enqueuer jobs.Enqueuer, c
 	}
 }
 
-func (s *Service) SetPublisher(p EventPublisher) { s.pub = p }
-func (s *Service) SetSurgeLookup(sl SurgeLookup) { s.surge = sl }
+func (s *Service) SetPublisher(p EventPublisher)      { s.pub = p }
+func (s *Service) SetSurgeLookup(sl SurgeLookup)      { s.surge = sl }
 func (s *Service) SetLocationLookup(l LocationLookup) { s.loc = l }
-func (s *Service) SetETALookup(e ETALookup)      { s.eta = e }
+func (s *Service) SetETALookup(e ETALookup)           { s.eta = e }
 
 // CreateOrderResult holds the response body and whether it was replayed from idempotency cache.
 type CreateOrderResult struct {
