@@ -914,7 +914,7 @@ func (s *Service) ReleaseAndReassign(ctx context.Context, orderID uuid.UUID, exp
 const DefaultDeliveryRatePerKMPaise int64 = 1000
 
 const (
-	offerSpeedMPS   = 20.0 * 1000.0 / 3600.0 // 20 km/h urban average
+	offerSpeedMPS      = 20.0 * 1000.0 / 3600.0 // 20 km/h urban average
 	offerPickupDwellS  = 90.0
 	offerDropoffDwellS = 60.0
 )
