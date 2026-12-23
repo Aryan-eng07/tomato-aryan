@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { KeyRound, Sparkles, Trash2, UserPlus } from 'lucide-react';
+import { Sparkles, Trash2, UserPlus } from 'lucide-react';
 import { authApi, evalApi } from '@/lib/api';
 import { useAuth, roleHomePath } from '@/lib/auth';
 import { useToast } from '@/components/Toast';
@@ -12,7 +12,7 @@ export const AuthPage: React.FC = () => {
   const { push, pushError } = useToast();
   const navigate = useNavigate();
 
-  const [tab, setTab] = useState<'login' | 'register' | 'token'>('login');
+  const [tab, setTab] = useState<'login' | 'register'>('login');
   const [busy, setBusy] = useState(false);
 
   // Login state
@@ -26,9 +26,6 @@ export const AuthPage: React.FC = () => {
   const [lng, setLng] = useState('77.5946');
   const [capacity, setCapacity] = useState('2');
   const [prepEst, setPrepEst] = useState('900');
-
-  // Token paste state
-  const [tokenInput, setTokenInput] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,24 +61,6 @@ export const AuthPage: React.FC = () => {
         addSavedRestaurant({ id: s.id, name: s.display_name, lat: Number(lat), lng: Number(lng) });
       }
       push({ title: 'ACCOUNT CREATED', message: `${s.display_name} (${s.role})`, variant: 'highlight' });
-      navigate(roleHomePath(s.role));
-    } catch (err) {
-      pushError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVerifyToken = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = tokenInput.trim().replace(/^Bearer\s+/i, '');
-    if (!raw) return;
-    setBusy(true);
-    try {
-      const me = await authApi.me(raw);
-      const s = { ...me, token: raw };
-      setSession(s);
-      push({ title: 'TOKEN VERIFIED', message: `${s.display_name} (${s.role})`, variant: 'highlight' });
       navigate(roleHomePath(s.role));
     } catch (err) {
       pushError(err);
@@ -134,7 +113,7 @@ export const AuthPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold tracking-tight">Accounts &amp; Sessions</h1>
           <p className="text-xs text-[#646363] mt-1 font-mono">
-            Sign in, register, paste a JWT, or spawn dev eval actors. Switch roles anytime from the sidebar.
+            Sign in, register, or spawn dev eval actors. Switch roles anytime from the sidebar.
           </p>
         </div>
         <button onClick={handleQuickEval} disabled={busy} className="mono-btn-primary shrink-0">
@@ -151,7 +130,6 @@ export const AuthPage: React.FC = () => {
               [
                 { id: 'login', label: 'Sign In' },
                 { id: 'register', label: 'Register' },
-                { id: 'token', label: 'Paste JWT' },
               ] as const
             ).map((t) => (
               <button
@@ -275,25 +253,6 @@ export const AuthPage: React.FC = () => {
               <button type="submit" disabled={busy} className="mono-btn-primary w-full py-2.5">
                 <UserPlus className="w-3.5 h-3.5" />
                 {busy ? 'Creating...' : `Register as ${role}`}
-              </button>
-            </form>
-          )}
-
-          {tab === 'token' && (
-            <form onSubmit={handleVerifyToken} className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-mono uppercase tracking-wider text-[#646363] mb-1">Bearer JWT</label>
-                <textarea
-                  className="mono-input font-mono text-xs min-h-[110px]"
-                  required
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder="eyJhbGciOiJIUzI1NiIs..."
-                />
-              </div>
-              <button type="submit" disabled={busy} className="mono-btn-primary w-full py-2.5">
-                <KeyRound className="w-3.5 h-3.5" />
-                {busy ? 'Verifying...' : 'Verify & Use Token'}
               </button>
             </form>
           )}
