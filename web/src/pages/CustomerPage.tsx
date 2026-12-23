@@ -17,6 +17,7 @@ import {
 import { ordersApi, paymentsApi, restaurantsApi, supportApi } from '@/lib/api';
 import { signWebhookPayload } from '@/lib/webhook';
 import { useAuth } from '@/lib/auth';
+import { getCookieJSON, setCookieJSON } from '@/lib/cookies';
 import { useSSEStream } from '@/lib/sse';
 import { MapMarker, MapView } from '@/components/MapView';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -33,10 +34,11 @@ export const CustomerPage: React.FC = () => {
   const { session, savedRestaurants, addSavedRestaurant } = useAuth();
   const { push, pushError } = useToast();
 
-  const [view, setView] = useState<'browse' | 'orders'>('browse');
+  const custPrefs = getCookieJSON<{ view?: 'browse' | 'orders'; statusFilter?: string; activeRestId?: string | null }>('tomato_cust_prefs', {});
+  const [view, setView] = useState<'browse' | 'orders'>(custPrefs.view || 'browse');
   const [restaurants, setRestaurants] = useState<RestaurantDTO[]>([]);
   const [loadingRestaurants, setLoadingRestaurants] = useState(false);
-  const [activeRestId, setActiveRestId] = useState<string | null>(null);
+  const [activeRestId, setActiveRestId] = useState<string | null>(custPrefs.activeRestId || null);
   const [menuItems, setMenuItems] = useState<MenuItemDTO[]>([]);
   const [loadingMenu, setLoadingMenu] = useState(false);
 
@@ -49,7 +51,11 @@ export const CustomerPage: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<OrderDTO | null>(null);
   const [loadingOrders, setLoadingOrders] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(custPrefs.statusFilter || '');
+
+  useEffect(() => {
+    setCookieJSON('tomato_cust_prefs', { view, statusFilter, activeRestId });
+  }, [view, statusFilter, activeRestId]);
 
   const [riderPos, setRiderPos] = useState<{ lat: number; lng: number } | null>(null);
   const [trail, setTrail] = useState<Array<[number, number]>>([]);

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ClipboardList, Plus, RefreshCw, Trash2, UtensilsCrossed } from 'lucide-react';
 import { ordersApi, restaurantsApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { getCookieJSON, setCookieJSON } from '@/lib/cookies';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/Toast';
 import { MenuItemDTO, OrderDTO, RestaurantSummaryDTO } from '@/lib/types';
@@ -10,15 +11,20 @@ export const RestaurantPage: React.FC = () => {
   const { session } = useAuth();
   const { push, pushError } = useToast();
 
-  const [tab, setTab] = useState<'queue' | 'menu'>('queue');
+  const restPrefs = getCookieJSON<{ tab?: 'queue' | 'menu'; statusFilter?: string; autoRefresh?: boolean }>('tomato_rest_prefs', {});
+  const [tab, setTab] = useState<'queue' | 'menu'>(restPrefs.tab || 'queue');
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItemDTO[]>([]);
   const [summary, setSummary] = useState<RestaurantSummaryDTO | null>(null);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(restPrefs.statusFilter || '');
   const [loading, setLoading] = useState(false);
   const [loadingMenu, setLoadingMenu] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(restPrefs.autoRefresh ?? true);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCookieJSON('tomato_rest_prefs', { tab, statusFilter, autoRefresh });
+  }, [tab, statusFilter, autoRefresh]);
 
   // Add menu item form
   const [itemName, setItemName] = useState('');

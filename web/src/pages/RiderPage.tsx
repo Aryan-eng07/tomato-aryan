@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MapPin, Navigation, RefreshCw, Send } from 'lucide-react';
 import { ordersApi, ridersApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { getCookieJSON, setCookieJSON } from '@/lib/cookies';
 import { useSSEStream } from '@/lib/sse';
 import { MapMarker, MapView } from '@/components/MapView';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -51,11 +52,16 @@ export const RiderPage: React.FC = () => {
   const [busyOfferId, setBusyOfferId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
 
-  // GPS simulator state
-  const [coords, setCoords] = useState({ lat: 12.9716, lng: 77.5946 });
-  const [speedMps, setSpeedMps] = useState('8.5');
+  // GPS simulator state (persisted in cookie)
+  const riderPrefs = getCookieJSON<{ lat?: number; lng?: number; speedMps?: string; autoPing?: boolean }>('tomato_rider_prefs', {});
+  const [coords, setCoords] = useState({ lat: riderPrefs.lat ?? 12.9716, lng: riderPrefs.lng ?? 77.5946 });
+  const [speedMps, setSpeedMps] = useState(riderPrefs.speedMps ?? '8.5');
   const [pingResult, setPingResult] = useState<string | null>(null);
-  const [autoPing, setAutoPing] = useState(false);
+  const [autoPing, setAutoPing] = useState(riderPrefs.autoPing ?? false);
+
+  useEffect(() => {
+    setCookieJSON('tomato_rider_prefs', { lat: coords.lat, lng: coords.lng, speedMps, autoPing });
+  }, [coords.lat, coords.lng, speedMps, autoPing]);
 
   const token = session?.token || null;
   const riderId = session?.role === 'RIDER' ? session.id : null;

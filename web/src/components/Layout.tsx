@@ -6,6 +6,8 @@ import {
   ChefHat,
   ExternalLink,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShoppingBag,
   Users,
@@ -13,7 +15,10 @@ import {
 } from 'lucide-react';
 import { useAuth, roleHomePath } from '@/lib/auth';
 import { apiUrl, getApiBaseUrl, healthApi, setApiBaseUrl } from '@/lib/api';
+import { getCookie, setCookie } from '@/lib/cookies';
 import { ReadyResponse } from '@/lib/types';
+
+const SIDEBAR_COOKIE = 'tomato_sidebar_collapsed';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { session, savedSessions, switchSession, logout } = useAuth();
@@ -22,6 +27,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const [readyErr, setReadyErr] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [baseUrlInput, setBaseUrlInput] = useState(() => getApiBaseUrl());
+  const [collapsed, setCollapsed] = useState<boolean>(() => getCookie(SIDEBAR_COOKIE) === '1');
+
+  useEffect(() => {
+    setCookie(SIDEBAR_COOKIE, collapsed ? '1' : '0');
+  }, [collapsed]);
 
   useEffect(() => {
     let active = true;
@@ -65,31 +75,54 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   return (
     <div className="min-h-screen bg-[#0c0c0c] text-[#dfdfdf] flex flex-col lg:flex-row">
       {/* Sidebar */}
-      <aside className="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-[#646363]/40 flex flex-col justify-between bg-[#0c0c0c]">
+      <aside
+        className={`w-full shrink-0 border-b lg:border-b-0 lg:border-r border-[#646363]/40 flex flex-col justify-between bg-[#0c0c0c] transition-all duration-200 ${
+          collapsed ? 'lg:w-16' : 'lg:w-64'
+        }`}
+      >
         <div>
-          <div className="px-5 py-4 border-b border-[#646363]/40 flex items-center justify-between">
-            <NavLink to="/" className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#dfdfdf]" />
-              <span className="font-mono text-sm font-bold tracking-[0.18em] uppercase text-[#dfdfdf]">
+          <div
+            className={`px-3 py-4 border-b border-[#646363]/40 flex items-center ${
+              collapsed ? 'lg:justify-center lg:gap-1' : 'justify-between lg:px-4'
+            }`}
+          >
+            <NavLink to="/" className={`flex items-center gap-2.5 min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
+              <span className="w-2.5 h-2.5 rounded-full bg-[#dfdfdf] shrink-0" />
+              <span className="font-mono text-sm font-bold tracking-[0.18em] uppercase text-[#dfdfdf] truncate">
                 TOMATO LIVE
               </span>
             </NavLink>
-            <button
-              onClick={() => setSettingsOpen(true)}
-              className="p-1.5 rounded border border-transparent hover:border-[#646363] text-[#646363] hover:text-[#dfdfdf] cursor-pointer"
-              title="API Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setSettingsOpen(true)}
+                className={`p-1.5 rounded border border-transparent hover:border-[#646363] text-[#646363] hover:text-[#dfdfdf] cursor-pointer ${
+                  collapsed ? 'lg:hidden' : ''
+                }`}
+                title="API Settings"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setCollapsed((c) => !c)}
+                className="hidden lg:inline-flex p-1.5 rounded border border-transparent hover:border-[#646363] text-[#646363] hover:text-[#dfdfdf] cursor-pointer"
+                title={collapsed ? 'Expand sidebar' : 'Minimize sidebar'}
+                aria-label={collapsed ? 'Expand sidebar' : 'Minimize sidebar'}
+              >
+                {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
-          <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto">
+          <nav className={`p-2 lg:p-3 flex lg:flex-col gap-1 overflow-x-auto ${collapsed ? 'lg:items-center' : ''}`}>
             {navItems.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
+                title={label}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium tracking-wide transition-colors whitespace-nowrap ${
+                  `flex items-center gap-2.5 rounded-lg text-xs font-medium tracking-wide transition-colors whitespace-nowrap ${
+                    collapsed ? 'px-3 py-2 lg:p-2.5 lg:justify-center' : 'px-3 py-2'
+                  } ${
                     isActive
                       ? 'bg-[#dfdfdf] text-[#0c0c0c] font-semibold'
                       : 'text-[#dfdfdf]/80 hover:text-[#dfdfdf] hover:bg-[#dfdfdf]/[0.06]'
@@ -97,7 +130,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 }
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{label}</span>
+                <span className={collapsed ? 'lg:hidden' : ''}>{label}</span>
               </NavLink>
             ))}
           </nav>
@@ -105,78 +138,110 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
         {/* Bottom panel */}
         <div className="p-3 border-t border-[#646363]/40 space-y-3 hidden lg:block">
-          {/* Health */}
-          <div className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-[#646363]/30 text-[11px] font-mono">
-            <div className="flex items-center gap-2">
+          {collapsed ? (
+            <div className="flex flex-col items-center gap-2">
+              <button
+                onClick={() => setSettingsOpen(true)}
+                className="p-2 rounded border border-transparent hover:border-[#646363] text-[#646363] hover:text-[#dfdfdf] cursor-pointer"
+                title="API Settings"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
               <span
-                className={`w-2 h-2 rounded-full ${
+                className={`w-2.5 h-2.5 rounded-full ${
                   ready?.ready ? 'bg-[#dfdfdf]' : 'border border-[#646363] bg-transparent'
                 }`}
+                title={ready?.ready ? 'API READY' : readyErr ? 'API OFFLINE' : 'CHECKING'}
               />
-              <span className={ready?.ready ? 'text-[#dfdfdf]' : 'text-[#646363]'}>
-                {ready?.ready ? 'API READY' : readyErr ? 'API OFFLINE' : 'CHECKING'}
-              </span>
-            </div>
-            <a
-              href={apiUrl('/docs')}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[#646363] hover:text-[#dfdfdf] inline-flex items-center gap-1"
-              title="OpenAPI Docs"
-            >
-              DOCS
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          </div>
-
-          {/* Active session */}
-          {session ? (
-            <div className="px-2.5 py-2.5 rounded-lg border border-[#646363]/40 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate">{session.display_name}</div>
-                  <div className="text-[10px] font-mono text-[#646363] uppercase tracking-wider mt-0.5">
-                    {session.role}
-                  </div>
-                </div>
+              {session && (
                 <button
                   onClick={() => {
                     logout();
                     navigate('/auth');
                   }}
-                  className="text-[#646363] hover:text-[#dfdfdf] cursor-pointer p-1"
-                  title="Sign out"
+                  className="p-2 text-[#646363] hover:text-[#dfdfdf] cursor-pointer"
+                  title={`Sign out (${session.display_name})`}
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-4 h-4" />
                 </button>
-              </div>
-              {savedSessions.length > 1 && (
-                <select
-                  value={session.id}
-                  onChange={(e) => {
-                    const next = savedSessions.find((s) => s.id === e.target.value);
-                    if (next) {
-                      switchSession(next.id);
-                      navigate(roleHomePath(next.role));
-                    }
-                  }}
-                  className="w-full bg-[#0c0c0c] border border-[#646363]/50 rounded px-2 py-1 text-[11px] font-mono text-[#dfdfdf] outline-none focus:border-[#dfdfdf]"
-                >
-                  {savedSessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      [{s.role}] {s.display_name}
-                    </option>
-                  ))}
-                </select>
               )}
             </div>
           ) : (
-            <button
-              onClick={() => navigate('/auth')}
-              className="mono-btn-primary w-full"
-            >
-              Sign In
-            </button>
+            <>
+              {/* Health */}
+              <div className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-[#646363]/30 text-[11px] font-mono">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      ready?.ready ? 'bg-[#dfdfdf]' : 'border border-[#646363] bg-transparent'
+                    }`}
+                  />
+                  <span className={ready?.ready ? 'text-[#dfdfdf]' : 'text-[#646363]'}>
+                    {ready?.ready ? 'API READY' : readyErr ? 'API OFFLINE' : 'CHECKING'}
+                  </span>
+                </div>
+                <a
+                  href={apiUrl('/docs')}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#646363] hover:text-[#dfdfdf] inline-flex items-center gap-1"
+                  title="OpenAPI Docs"
+                >
+                  DOCS
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
+              {/* Active session */}
+              {session ? (
+                <div className="px-2.5 py-2.5 rounded-lg border border-[#646363]/40 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">{session.display_name}</div>
+                      <div className="text-[10px] font-mono text-[#646363] uppercase tracking-wider mt-0.5">
+                        {session.role}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        logout();
+                        navigate('/auth');
+                      }}
+                      className="text-[#646363] hover:text-[#dfdfdf] cursor-pointer p-1"
+                      title="Sign out"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {savedSessions.length > 1 && (
+                    <select
+                      value={session.id}
+                      onChange={(e) => {
+                        const next = savedSessions.find((s) => s.id === e.target.value);
+                        if (next) {
+                          switchSession(next.id);
+                          navigate(roleHomePath(next.role));
+                        }
+                      }}
+                      className="w-full bg-[#0c0c0c] border border-[#646363]/50 rounded px-2 py-1 text-[11px] font-mono text-[#dfdfdf] outline-none focus:border-[#dfdfdf]"
+                    >
+                      {savedSessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          [{s.role}] {s.display_name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ) : (
+                <button
+                  onClick={() => navigate('/auth')}
+                  className="mono-btn-primary w-full"
+                >
+                  Sign In
+                </button>
+              )}
+            </>
           )}
         </div>
       </aside>

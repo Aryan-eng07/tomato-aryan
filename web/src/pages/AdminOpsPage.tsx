@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { opsApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { getCookieJSON, setCookieJSON } from '@/lib/cookies';
 import { MapMarker, MapView } from '@/components/MapView';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useToast } from '@/components/Toast';
@@ -16,12 +17,17 @@ export const AdminOpsPage: React.FC = () => {
   const [surge, setSurge] = useState<SurgeCell[]>([]);
   const [delays, setDelays] = useState<{ summary: Record<string, number>; orders: DelayResult[] }>({ summary: {}, orders: [] });
   const [orders, setOrders] = useState<OpsOrderSummary[]>([]);
-  const [lateOnly, setLateOnly] = useState(false);
-  const [windowParam, setWindowParam] = useState('1h');
+  const adminPrefs = getCookieJSON<{ lateOnly?: boolean; windowParam?: string }>('tomato_admin_prefs', {});
+  const [lateOnly, setLateOnly] = useState(adminPrefs.lateOnly ?? false);
+  const [windowParam, setWindowParam] = useState(adminPrefs.windowParam || '1h');
   const [loading, setLoading] = useState(false);
   const [busyReassign, setBusyReassign] = useState<string | null>(null);
   const [ratePerKm, setRatePerKm] = useState('10');
   const [savingRate, setSavingRate] = useState(false);
+
+  useEffect(() => {
+    setCookieJSON('tomato_admin_prefs', { lateOnly, windowParam });
+  }, [lateOnly, windowParam]);
 
   const token = session?.token || null;
   const isAdmin = session?.role === 'ADMIN';

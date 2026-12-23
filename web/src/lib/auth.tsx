@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AuthSession, SavedRestaurant, UserRole } from './types';
+import { deleteCookie, getCookieJSON, setCookieJSON } from './cookies';
 
 const ACTIVE_KEY = 'tomato_active_session';
 const SAVED_SESSIONS_KEY = 'tomato_saved_sessions';
@@ -45,7 +46,11 @@ export function roleHomePath(role?: UserRole): string {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [session, setSessionState] = useState<AuthSession | null>(() => loadJSON<AuthSession | null>(ACTIVE_KEY, null));
+  const [session, setSessionState] = useState<AuthSession | null>(() => {
+    const fromCookie = getCookieJSON<AuthSession | null>(ACTIVE_KEY, null);
+    if (fromCookie) return fromCookie;
+    return loadJSON<AuthSession | null>(ACTIVE_KEY, null);
+  });
   const [savedSessions, setSavedSessions] = useState<AuthSession[]>(() => loadJSON<AuthSession[]>(SAVED_SESSIONS_KEY, []));
   const [savedRestaurants, setSavedRestaurants] = useState<SavedRestaurant[]>(() =>
     loadJSON<SavedRestaurant[]>(SAVED_RESTAURANTS_KEY, [])
@@ -53,8 +58,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     if (session) {
+      setCookieJSON(ACTIVE_KEY, session);
       localStorage.setItem(ACTIVE_KEY, JSON.stringify(session));
     } else {
+      deleteCookie(ACTIVE_KEY);
       localStorage.removeItem(ACTIVE_KEY);
     }
   }, [session]);
