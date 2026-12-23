@@ -115,6 +115,73 @@ func RegisterRoutes(
 		return out, nil
 	})
 
+	// GET /api/ops/customers
+	type customerRow struct {
+		ID              string    `json:"id"`
+		DisplayName     string    `json:"display_name"`
+		Email           string    `json:"email,omitempty"`
+		TotalOrders     int       `json:"total_orders"`
+		ActiveOrders    int       `json:"active_orders"`
+		DeliveredOrders int       `json:"delivered_orders"`
+		CancelledOrders int       `json:"cancelled_orders"`
+		TotalSpent      float64   `json:"total_spent"`
+		CreatedAt       time.Time `json:"created_at"`
+	}
+	type customersOut struct {
+		Body struct {
+			Customers []customerRow `json:"customers"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "ops-customers",
+		Method:      http.MethodGet,
+		Path:        "/api/ops/customers",
+		Summary:     "List customers with aggregate order counts and spend summary",
+		Tags:        []string{"Ops"},
+		Security:    []map[string][]string{{"bearerAuth": {}}},
+	}, func(ctx context.Context, in *authIn) (*customersOut, error) {
+		if apiErr := requireAdmin(authSvc, in.Authorization); apiErr != nil {
+			return nil, apiErr
+		}
+		rows, err := pool.Query(ctx, `
+			SELECT u.id, u.display_name, u.email, u.created_at,
+			       COUNT(o.id) AS total_orders,
+			       COUNT(o.id) FILTER (WHERE o.status NOT IN ('DELIVERED','CANCELLED')) AS active_orders,
+			       COUNT(o.id) FILTER (WHERE o.status = 'DELIVERED') AS delivered_orders,
+			       COUNT(o.id) FILTER (WHERE o.status = 'CANCELLED') AS cancelled_orders,
+			       COALESCE(SUM(o.total_paise) FILTER (WHERE o.status <> 'CANCELLED'), 0) AS total_spent_paise
+			FROM users u
+			JOIN customers c ON c.id = u.id
+			LEFT JOIN orders o ON o.customer_id = u.id
+			GROUP BY u.id, u.display_name, u.email, u.created_at
+			ORDER BY u.created_at DESC
+			LIMIT 500
+		`)
+		if err != nil {
+			return nil, httpapi.ErrInternal()
+		}
+		defer rows.Close()
+
+		list := make([]customerRow, 0)
+		for rows.Next() {
+			var id uuid.UUID
+			var email *string
+			var spentPaise int64
+			var r customerRow
+			if err := rows.Scan(&id, &r.DisplayName, &email, &r.CreatedAt, &r.TotalOrders, &r.ActiveOrders, &r.DeliveredOrders, &r.CancelledOrders, &spentPaise); err == nil {
+				r.ID = id.String()
+				if email != nil {
+					r.Email = *email
+				}
+				r.TotalSpent = httpapi.PaiseToRupees(spentPaise)
+				list = append(list, r)
+			}
+		}
+		out := &customersOut{}
+		out.Body.Customers = list
+		return out, nil
+	})
+
 	// GET /api/ops/riders
 	type riderRow struct {
 		ID         string     `json:"id"`

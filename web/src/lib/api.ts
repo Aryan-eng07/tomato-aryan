@@ -7,6 +7,7 @@ import {
   InvariantReport,
   MenuItemDTO,
   OfferDTO,
+  OpsCustomerRow,
   OpsOrderSummary,
   OpsRiderRow,
   OrderDTO,
@@ -358,6 +359,11 @@ export const opsApi = {
   async riders(token: string): Promise<OpsRiderRow[]> {
     const { data } = await request<{ riders: OpsRiderRow[] }>('/api/ops/riders', { token });
     return data.riders || [];
+  },
+
+  async customers(token: string): Promise<OpsCustomerRow[]> {
+    const { data } = await request<{ customers: OpsCustomerRow[] }>('/api/ops/customers', { token });
+    return data.customers || [];
   },
 
   async surge(token: string): Promise<SurgeCell[]> {

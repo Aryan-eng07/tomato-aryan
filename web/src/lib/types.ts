@@ -175,6 +175,18 @@ export interface OpsRiderRow {
   last_seen_at?: string;
 }
 
+export interface OpsCustomerRow {
+  id: string;
+  display_name: string;
+  email?: string;
+  total_orders: number;
+  active_orders: number;
+  delivered_orders: number;
+  cancelled_orders: number;
+  total_spent: number;
+  created_at: string;
+}
+
 export interface OpsOrderSummary {
   id: string;
   status: OrderStatus;
