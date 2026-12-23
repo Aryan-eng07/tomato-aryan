@@ -53,8 +53,8 @@ type AcceptOfferResult struct {
 	Order   *orders.OrderDTO `json:"order"`
 }
 
-// RiderSummaryDTO holds aggregate ride count, distance, and earnings metrics for a rider.
-type RiderSummaryDTO struct {
+// RiderEarningsSummaryDTO holds aggregate ride count, distance, and earnings metrics for a rider.
+type RiderEarningsSummaryDTO struct {
 	RiderID        string  `json:"rider_id"`
 	TotalRides     int     `json:"total_rides"`
 	CompletedRides int     `json:"completed_rides"`
@@ -73,7 +73,7 @@ type OfferService interface {
 	ListRiderOffers(ctx context.Context, riderID uuid.UUID) ([]OfferDTO, *httpapi.APIError)
 	AcceptOffer(ctx context.Context, riderID, offerID uuid.UUID) (*AcceptOfferResult, *httpapi.APIError)
 	RejectOffer(ctx context.Context, riderID, offerID uuid.UUID) *httpapi.APIError
-	GetRiderSummary(ctx context.Context, riderID uuid.UUID) (*RiderSummaryDTO, *httpapi.APIError)
+	GetRiderSummary(ctx context.Context, riderID uuid.UUID) (*RiderEarningsSummaryDTO, *httpapi.APIError)
 }
 
 // RegisterRoutes mounts all rider location, offers, and optional offer-stream endpoints.
@@ -123,7 +123,7 @@ func RegisterRoutes(router chi.Router, api huma.API, locSvc *LocationService, of
 		Authorization string `header:"Authorization" doc:"Bearer JWT"`
 	}
 	type riderSummaryOut struct {
-		Body *RiderSummaryDTO
+		Body *RiderEarningsSummaryDTO
 	}
 	huma.Register(api, huma.Operation{
 		OperationID: "riders-summary",

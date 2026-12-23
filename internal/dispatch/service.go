@@ -947,7 +947,7 @@ func (s *Service) SetDeliveryRatePerKMPaise(ctx context.Context, paise int64) er
 }
 
 // GetRiderSummary computes total/24h rides, road distance covered, and earnings at current ₹/km rate.
-func (s *Service) GetRiderSummary(ctx context.Context, riderID uuid.UUID) (*riders.RiderSummaryDTO, *httpapi.APIError) {
+func (s *Service) GetRiderSummary(ctx context.Context, riderID uuid.UUID) (*riders.RiderEarningsSummaryDTO, *httpapi.APIError) {
 	ratePaise := s.GetDeliveryRatePerKMPaise(ctx)
 	ratePerKM := httpapi.PaiseToRupees(ratePaise)
 	cutoff := s.clk.Now().Add(-24 * time.Hour)
@@ -971,7 +971,7 @@ func (s *Service) GetRiderSummary(ctx context.Context, riderID uuid.UUID) (*ride
 	}
 	defer rows.Close()
 
-	sum := &riders.RiderSummaryDTO{
+	sum := &riders.RiderEarningsSummaryDTO{
 		RiderID:   riderID.String(),
 		RatePerKM: ratePerKM,
 	}
