@@ -1,0 +1,90 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: tomato
+      POSTGRES_DB: tomato
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tomato -d tomato"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: .
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: postgres://tomato:tomato@postgres:5432/tomato?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@tomato.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-dev-password}
+      JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-in-production-32bytes}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    command: ["api"]
+    ports:
+      - "8080:8080"
+    environment:
+      PROCESS_MODE: api
+      HTTP_ADDR: ":8080"
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      DATABASE_URL: postgres://tomato:tomato@postgres:5432/tomato?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-in-production-32bytes}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+      EVAL_ENDPOINTS_ENABLED: ${EVAL_ENDPOINTS_ENABLED:-true}
+      AUTO_ACCEPT_ON_PAYMENT: ${AUTO_ACCEPT_ON_PAYMENT:-true}
+      MOCK_PAYMENTS_ENABLED: ${MOCK_PAYMENTS_ENABLED:-false}
+      BATCHING_ENABLED: ${BATCHING_ENABLED:-true}
+      SURGE_ENABLED: ${SURGE_ENABLED:-true}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: ["worker"]
+    environment:
+      PROCESS_MODE: worker
+      DATABASE_URL: postgres://tomato:tomato@postgres:5432/tomato?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-in-production-32bytes}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+      PUBLIC_BASE_URL: http://api:8080
+      BATCHING_ENABLED: ${BATCHING_ENABLED:-true}
+      SURGE_ENABLED: ${SURGE_ENABLED:-true}
+      DISPATCH_CONCURRENCY: ${DISPATCH_CONCURRENCY:-16}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

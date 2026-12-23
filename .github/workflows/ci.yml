@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Check gofmt
+        run: |
+          UNFMT=$(gofmt -l .)
+          if [ -n "$UNFMT" ]; then
+            echo "Unformatted files:"
+            echo "$UNFMT"
+            exit 1
+          fi
+      - name: Tidy check & vet
+        run: |
+          go mod tidy
+          go vet ./...
+      - name: Unit tests
+        run: go test -race -count=1 ./...
+
+  integration-and-race:
+    runs-on: ubuntu-latest
+    needs: lint-and-unit
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tomato
+          POSTGRES_PASSWORD: tomato
+          POSTGRES_DB: tomato
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://tomato:tomato@localhost:5432/tomato?sslmode=disable
+      REDIS_URL: redis://localhost:6379/0
+      JWT_SECRET: ci-test-secret-at-least-32-bytes-long
+      PAYMENT_WEBHOOK_SECRET: whsec_aiopen_r2_test
+      EVAL_ENDPOINTS_ENABLED: "true"
+      AUTO_ACCEPT_ON_PAYMENT: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Run G1 race suite
+        run: go test -race -tags=integration -count=5 ./test/race/...
+      - name: Build binaries
+        run: |
+          go build -o bin/tomato ./cmd/tomato
+          go build -o bin/simulator ./cmd/simulator
+          go build -o bin/evalcheck ./cmd/evalcheck
+      - name: Smoke test quick simulator
+        run: |
+          ./bin/tomato migrate
+          ./bin/tomato all &
+          SRV_PID=$!
+          sleep 3
+          ./bin/evalcheck --base-url http://localhost:8080 --bonus
+          ./bin/simulator --base-url http://localhost:8080 --profile quick
+          kill $SRV_PID || true
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: lint-and-unit
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build container image
+        run: docker build -t tomato-live:ci .

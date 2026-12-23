@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tomato Live — Tracking & Ops Demo</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+    header { padding: 14px 20px; background: #1e293b; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
+    h1 { margin: 0; font-size: 18px; }
+    .grid { display: grid; grid-template-columns: 360px 1fr; height: calc(100vh - 53px); }
+    .panel { padding: 16px; border-right: 1px solid #334155; overflow-y: auto; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin-top: 10px; }
+    input, button { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; }
+    button { background: #ef4444; border: none; font-weight: 600; cursor: pointer; margin-top: 12px; }
+    button.secondary { background: #334155; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-top: 12px; font-size: 13px; }
+    pre { white-space: pre-wrap; word-break: break-word; font-size: 11px; color: #cbd5e1; max-height: 220px; overflow-y: auto; }
+    #map { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Tomato Live — Order Tracking &amp; Ops</h1>
+    <a href="/docs" style="color:#38bdf8;text-decoration:none;font-size:13px;">OpenAPI /docs</a>
+  </header>
+  <div class="grid">
+    <div class="panel">
+      <h2 style="font-size:14px;margin:0;">Track Order (SSE)</h2>
+      <label>Order ID</label>
+      <input id="orderId" placeholder="UUID" />
+      <label>Customer / Admin JWT</label>
+      <input id="token" placeholder="eyJ..." />
+      <button id="connectBtn">Connect Stream</button>
+
+      <div class="card">
+        <div><strong>Status:</strong> <span id="status">—</span></div>
+        <div><strong>Dispatch:</strong> <span id="dispatch">—</span></div>
+        <div><strong>ETA:</strong> <span id="eta">—</span></div>
+      </div>
+
+      <div class="card">
+        <strong>Event Log</strong>
+        <pre id="events">Waiting for stream...</pre>
+      </div>
+
+      <hr style="border-color:#334155;margin:18px 0;" />
+      <h2 style="font-size:14px;margin:0;">Ops Invariants (Admin)</h2>
+      <label>Admin JWT</label>
+      <input id="adminToken" placeholder="Admin JWT" />
+      <button id="invBtn" class="secondary">Check /api/ops/invariants</button>
+      <div class="card">
+        <pre id="invOut">—</pre>
+      </div>
+    </div>
+    <div id="map"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map').setView([12.9716, 77.5946], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+    let riderMarker = null;
+    let es = null;
+
+    const logEl = document.getElementById('events');
+    function log(msg) {
+      logEl.textContent = `[${new Date().toISOString().slice(11,19)}] ${msg}\n` + logEl.textContent;
+    }
+
+    document.getElementById('connectBtn').onclick = () => {
+      if (es) es.close();
+      const id = document.getElementById('orderId').value.trim();
+      const tok = document.getElementById('token').value.trim();
+      if (!id || !tok) return;
+      logEl.textContent = '';
+      es = new EventSource(`/api/orders/${encodeURIComponent(id)}/track?token=${encodeURIComponent(tok)}`);
+      es.addEventListener('snapshot', e => {
+        const d = JSON.parse(e.data);
+        document.getElementById('status').textContent = d.status;
+        document.getElementById('dispatch').textContent = d.dispatch_status;
+        if (d.eta) document.getElementById('eta').textContent = `${d.eta.seconds}s (${d.eta.phase}, ${d.eta.confidence})`;
+        if (d.rider && d.rider.lat != null) updateRider(d.rider.lat, d.rider.lng);
+        log('snapshot: ' + d.status);
+      });
+      es.addEventListener('status', e => {
+        const d = JSON.parse(e.data);
+        document.getElementById('status').textContent = d.to;
+        log(`status: ${d.from || ''} -> ${d.to} (${d.actor})`);
+      });
+      es.addEventListener('location', e => {
+        const d = JSON.parse(e.data);
+        updateRider(d.lat, d.lng);
+        log(`location: ${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}`);
+      });
+      es.addEventListener('eta', e => {
+        const d = JSON.parse(e.data);
+        document.getElementById('eta').textContent = `${d.seconds}s (${d.phase}, ${d.confidence})`;
+      });
+      es.addEventListener('end', e => {
+        log('end: ' + e.data);
+        es.close();
+      });
+      es.onerror = () => log('stream error / reconnecting...');
+    };
+
+    function updateRider(lat, lng) {
+      if (!riderMarker) {
+        riderMarker = L.marker([lat, lng]).addTo(map).bindPopup('Rider');
+      } else {
+        riderMarker.setLatLng([lat, lng]);
+      }
+      map.panTo([lat, lng]);
+    }
+
+    document.getElementById('invBtn').onclick = async () => {
+      const tok = document.getElementById('adminToken').value.trim();
+      const res = await fetch('/api/ops/invariants', { headers: { Authorization: 'Bearer ' + tok } });
+      document.getElementById('invOut').textContent = JSON.stringify(await res.json(), null, 2);
+    };
+  </script>
+</body>
+</html>
