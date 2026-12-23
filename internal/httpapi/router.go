@@ -34,6 +34,23 @@ func NewServer(log *slog.Logger, m *metrics.Metrics, pool *pgxpool.Pool, rdb *go
 	r.Use(CORSMiddleware)
 	r.Use(AccessLogAndMetricsMiddleware(log, m))
 
+	// Root index for quick discovery.
+	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"service": "tomato-live",
+			"version": "2.0.0",
+			"status":  "ok",
+			"links": map[string]string{
+				"docs":    "/docs",
+				"openapi": "/openapi.json",
+				"demo":    "/demo/",
+				"health":  "/healthz",
+				"ready":   "/readyz",
+				"metrics": "/metrics",
+			},
+		})
+	})
+
 	// Liveness probe.
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

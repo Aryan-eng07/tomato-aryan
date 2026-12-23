@@ -2,6 +2,9 @@
 
 Order dispatch, concurrency-safe rider assignment, HMAC-verified payment webhooks, live SSE tracking, and grounded AI support backend in **Go 1.26**, **PostgreSQL 16** (with **River** transactional job queue), and **Redis 7** (GEO index, presence ZSET, pub/sub, GCRA rate limiting).
 
+- **Live Deployment:** https://tomato-live-rz4a.onrender.com ([OpenAPI `/docs`](https://tomato-live-rz4a.onrender.com/docs) · [Live Demo `/demo/`](https://tomato-live-rz4a.onrender.com/demo/) · [`/readyz`](https://tomato-live-rz4a.onrender.com/readyz))
+- **CI (all 3 jobs passing):** [`lint-and-unit` · `integration-and-race` · `docker`](https://github.com/Aryan-eng07/tomato-aryan/actions)
+
 ---
 
 ## Key Highlights

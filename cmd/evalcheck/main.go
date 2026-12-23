@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -268,17 +269,23 @@ func main() {
 		record("Presence", "65s offline wait completed", true, "verify via rider offer exclusion on new order")
 	}
 
-	// 10. Optional bonus rate-limit probe
+	// 10. Optional bonus checks (rate limit + batching)
 	if *bonus {
-		hit429 := false
+		var rlWG sync.WaitGroup
+		var hit429 int32
 		for i := 0; i < 15; i++ {
-			c, _ := doReq(client, http.MethodPost, base+"/api/riders/"+nearRider.ID+"/location", nearRider.Token, nil, []byte(`{"lat":12.9717,"lng":77.5947}`))
-			if c == 429 {
-				hit429 = true
-				break
-			}
+			rlWG.Add(1)
+			go func() {
+				defer rlWG.Done()
+				c, _ := doReq(client, http.MethodPost, base+"/api/riders/"+nearRider.ID+"/location", nearRider.Token, nil, []byte(`{"lat":12.9717,"lng":77.5947}`))
+				if c == 429 {
+					atomic.StoreInt32(&hit429, 1)
+				}
+			}()
 		}
-		record("Bonus", "Rider location rate limit triggers 429", hit429, fmt.Sprintf("hit429=%v", hit429))
+		rlWG.Wait()
+		hit := atomic.LoadInt32(&hit429) == 1
+		record("Bonus", "Rider location rate limit triggers 429", hit, fmt.Sprintf("hit429=%v", hit))
 	}
 
 	passed, failed := 0, 0
