@@ -85,7 +85,7 @@ func Load() (Config, error) {
 		JWTRefreshTTL:          getEnvDuration("JWT_REFRESH_TTL", 30*24*time.Hour),
 		AuthCookieSecure:       getEnvBool("AUTH_COOKIE_SECURE", true),
 		AuthCookieSameSite:     strings.ToLower(getEnv("AUTH_COOKIE_SAME_SITE", "lax")),
-		CORSAllowedOrigins:     getEnvCSV("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "https://tomato-live-rz4a.onrender.com"}),
+		CORSAllowedOrigins:     getEnvCSV("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "https://tomato-live-rz4a.onrender.com", "https://tomato-aryan.vercel.app"}),
 		AdminEmail:             getEnv("ADMIN_EMAIL", "admin@tomato.local"),
 		AdminPassword:          getEnv("ADMIN_PASSWORD", "admin-dev-password"),
 		PaymentWebhookSecret:   getEnv("PAYMENT_WEBHOOK_SECRET", "whsec_aiopen_r2_test"),
