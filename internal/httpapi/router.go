@@ -25,13 +25,13 @@ type Server struct {
 
 // NewServer constructs the HTTP router, Huma v2 API (with /docs and /openapi.json),
 // canonical error handling, middleware, and platform probes.
-func NewServer(log *slog.Logger, m *metrics.Metrics, pool *pgxpool.Pool, rdb *goredis.Client) *Server {
+func NewServer(log *slog.Logger, m *metrics.Metrics, pool *pgxpool.Pool, rdb *goredis.Client, corsAllowedOrigins []string) *Server {
 	InstallHumaErrorHandler()
 
 	r := chi.NewRouter()
 	r.Use(RequestIDMiddleware)
 	r.Use(RecoverMiddleware(log))
-	r.Use(CORSMiddleware)
+	r.Use(CORSMiddleware(corsAllowedOrigins...))
 	r.Use(AccessLogAndMetricsMiddleware(log, m))
 
 	// Root index for quick discovery.
