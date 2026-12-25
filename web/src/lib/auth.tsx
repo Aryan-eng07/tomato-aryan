@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AuthSession, SavedRestaurant, UserRole } from './types';
 import { deleteCookie, getCookieJSON, setCookieJSON } from './cookies';
-import { authApi } from './api';
 
 const ACTIVE_KEY = 'tomato_active_session';
 const SAVED_SESSIONS_KEY = 'tomato_saved_sessions';
@@ -15,7 +14,7 @@ interface AuthContextValue {
   addSavedSession: (s: AuthSession) => void;
   switchSession: (id: string) => void;
   removeSavedSession: (id: string) => void;
-  logout: () => Promise<void>;
+  logout: () => void;
   addSavedRestaurant: (r: SavedRestaurant) => void;
   removeSavedRestaurant: (id: string) => void;
 }
@@ -75,19 +74,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(SAVED_RESTAURANTS_KEY, JSON.stringify(savedRestaurants));
   }, [savedRestaurants]);
 
-  useEffect(() => {
-    const updateRefreshedToken = (event: Event) => {
-      const detail = (event as CustomEvent<{ id: string; token: string }>).detail;
-      if (!detail) return;
-      setSessionState((current) => (current?.id === detail.id ? { ...current, token: detail.token } : current));
-      setSavedSessions((current) =>
-        current.map((saved) => (saved.id === detail.id ? { ...saved, token: detail.token } : saved))
-      );
-    };
-    window.addEventListener('tomato:access-token-refreshed', updateRefreshedToken);
-    return () => window.removeEventListener('tomato:access-token-refreshed', updateRefreshedToken);
-  }, []);
-
   const addSavedSession = useCallback((s: AuthSession) => {
     const entry: AuthSession = { ...s, savedAt: new Date().toISOString() };
     setSavedSessions((prev) => {
@@ -120,9 +106,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSessionState((curr) => (curr?.id === id ? null : curr));
   }, []);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(() => {
     setSessionState(null);
-    await authApi.logout();
   }, []);
 
   const addSavedRestaurant = useCallback((r: SavedRestaurant) => {

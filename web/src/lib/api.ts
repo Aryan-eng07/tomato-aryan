@@ -53,54 +53,9 @@ interface RequestOptions {
   token?: string;
   body?: unknown;
   headers?: Record<string, string>;
-  credentials?: RequestCredentials;
 }
 
-const tokenSuccessors = new Map<string, string>();
-let refreshInFlight: Promise<string> | null = null;
-
-function latestToken(token: string): string {
-  let current = token;
-  const visited = new Set<string>();
-  while (tokenSuccessors.has(current) && !visited.has(current)) {
-    visited.add(current);
-    current = tokenSuccessors.get(current)!;
-  }
-  return current;
-}
-
-function tokenSubject(token: string): string | null {
-  try {
-    const payload = token.split('.')[1];
-    if (!payload) return null;
-    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const decoded = JSON.parse(atob(normalized)) as { sub?: unknown };
-    return typeof decoded.sub === 'string' ? decoded.sub : null;
-  } catch {
-    return null;
-  }
-}
-
-async function refreshAccessToken(): Promise<string> {
-  if (!refreshInFlight) {
-    refreshInFlight = request<{ token: string }>('/api/auth/refresh', {
-      method: 'POST',
-      credentials: 'include',
-    }, false).then(({ data }) => data.token);
-  }
-  try {
-    return await refreshInFlight;
-  } finally {
-    refreshInFlight = null;
-  }
-}
-
-async function request<T>(
-  path: string,
-  opts: RequestOptions = {},
-  retryExpiredToken = true
-): Promise<{ data: T; headers: Headers; status: number }> {
-  const requestToken = opts.token ? latestToken(opts.token) : undefined;
+async function request<T>(path: string, opts: RequestOptions = {}): Promise<{ data: T; headers: Headers; status: number }> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...(opts.headers || {}),
@@ -108,15 +63,14 @@ async function request<T>(
   if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
-  if (requestToken) {
-    headers['Authorization'] = `Bearer ${requestToken}`;
+  if (opts.token) {
+    headers['Authorization'] = `Bearer ${opts.token}`;
   }
 
   const res = await fetch(apiUrl(path), {
     method: opts.method || 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    credentials: opts.credentials,
   });
 
   const text = await res.text();
@@ -135,23 +89,6 @@ async function request<T>(
     const code = String(nested?.code || errObj.code || `HTTP_${res.status}`);
     const message = String(nested?.message || errObj.detail || errObj.message || errObj.title || res.statusText || 'Request failed');
     const requestId = String(nested?.request_id || res.headers.get('X-Request-Id') || '');
-    if (code === 'TOKEN_EXPIRED' && requestToken && retryExpiredToken) {
-      const nextToken = latestToken(requestToken);
-      if (nextToken !== requestToken) {
-        return request(path, { ...opts, token: nextToken }, false);
-      }
-      const refreshedToken = await refreshAccessToken();
-      const expectedSubject = tokenSubject(requestToken);
-      const refreshedSubject = tokenSubject(refreshedToken);
-      if (!expectedSubject || expectedSubject !== refreshedSubject) {
-        throw new APIError(401, 'UNAUTHENTICATED', 'Refresh session does not match the active account');
-      }
-      tokenSuccessors.set(requestToken, refreshedToken);
-      window.dispatchEvent(new CustomEvent('tomato:access-token-refreshed', {
-        detail: { id: expectedSubject, token: refreshedToken },
-      }));
-      return request(path, { ...opts, token: refreshedToken }, false);
-    }
     throw new APIError(res.status, code, message, nested?.details ?? errObj.errors, requestId || undefined);
   }
 
@@ -170,7 +107,6 @@ export const authApi = {
     const { data } = await request<AuthSession>('/api/auth/login', {
       method: 'POST',
       body: { email, password },
-      credentials: 'include',
     });
     return data;
   },
@@ -188,20 +124,8 @@ export const authApi = {
     const { data } = await request<AuthSession>('/api/auth/register', {
       method: 'POST',
       body: payload,
-      credentials: 'include',
     });
     return data;
-  },
-
-  async logout(): Promise<void> {
-    try {
-      await request<{ logged_out: boolean }>('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-      });
-    } finally {
-      tokenSuccessors.clear();
-    }
   },
 
   async me(token: string): Promise<Omit<AuthSession, 'token'>> {

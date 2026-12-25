@@ -44,8 +44,7 @@ func SeedAdmin(ctx context.Context, pool *pgxpool.Pool, email, password string) 
 // RegisterRoutes attaches auth endpoints onto the Huma API.
 func RegisterRoutes(api huma.API, pool *pgxpool.Pool, svc *Service, rl *httpapi.RateLimiter) {
 	type registerReq struct {
-		Origin string `header:"Origin"`
-		Body   struct {
+		Body struct {
 			Role        string   `json:"role" enum:"CUSTOMER,RESTAURANT,RIDER" doc:"Account role (ADMIN is seeded from env only)"`
 			Email       string   `json:"email" minLength:"3" maxLength:"255"`
 			Password    string   `json:"password" minLength:"6" maxLength:"128"`
@@ -57,8 +56,7 @@ func RegisterRoutes(api huma.API, pool *pgxpool.Pool, svc *Service, rl *httpapi.
 		}
 	}
 	type authResp struct {
-		SetCookie string `header:"Set-Cookie"`
-		Body      struct {
+		Body struct {
 			ID          string `json:"id"`
 			Role        string `json:"role"`
 			Email       string `json:"email"`
@@ -75,9 +73,6 @@ func RegisterRoutes(api huma.API, pool *pgxpool.Pool, svc *Service, rl *httpapi.
 		Tags:          []string{"Auth"},
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, input *registerReq) (*authResp, error) {
-		if !svc.allowsBrowserOrigin(input.Origin) {
-			return nil, httpapi.ErrForbidden(httpapi.CodeForbidden, "Untrusted request origin")
-		}
 		role := strings.ToUpper(strings.TrimSpace(input.Body.Role))
 		if role != RoleCustomer && role != RoleRestaurant && role != RoleRider {
 			return nil, httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "role must be CUSTOMER, RESTAURANT, or RIDER", nil)
@@ -136,23 +131,21 @@ func RegisterRoutes(api huma.API, pool *pgxpool.Pool, svc *Service, rl *httpapi.
 			return nil, httpapi.ErrInternal()
 		}
 
-		tokens, err := svc.issueSession(ctx, pool, uid, role, email)
+		tok, err := svc.MintToken(uid, role, email)
 		if err != nil {
 			return nil, httpapi.ErrInternal()
 		}
 		resp := &authResp{}
-		resp.SetCookie = svc.refreshCookie(tokens.refreshToken, tokens.refreshExpiresAt)
 		resp.Body.ID = uid.String()
 		resp.Body.Role = role
 		resp.Body.Email = email
 		resp.Body.DisplayName = strings.TrimSpace(input.Body.DisplayName)
-		resp.Body.Token = tokens.accessToken
+		resp.Body.Token = tok
 		return resp, nil
 	})
 
 	type loginReq struct {
-		Origin string `header:"Origin"`
-		Body   struct {
+		Body struct {
 			Email    string `json:"email" minLength:"3"`
 			Password string `json:"password" minLength:"1"`
 		}
@@ -165,9 +158,6 @@ func RegisterRoutes(api huma.API, pool *pgxpool.Pool, svc *Service, rl *httpapi.
 		Summary:     "Authenticate with email and password",
 		Tags:        []string{"Auth"},
 	}, func(ctx context.Context, input *loginReq) (*authResp, error) {
-		if !svc.allowsBrowserOrigin(input.Origin) {
-			return nil, httpapi.ErrForbidden(httpapi.CodeForbidden, "Untrusted request origin")
-		}
 		email := strings.ToLower(strings.TrimSpace(input.Body.Email))
 		var uid uuid.UUID
 		var role, displayName string
@@ -184,82 +174,16 @@ func RegisterRoutes(api huma.API, pool *pgxpool.Pool, svc *Service, rl *httpapi.
 		if hash == nil || !CheckPassword(*hash, input.Body.Password) {
 			return nil, httpapi.ErrUnauthorized(httpapi.CodeUnauthenticated, "Invalid email or password")
 		}
-		tokens, err := svc.issueSession(ctx, pool, uid, role, email)
+		tok, err := svc.MintToken(uid, role, email)
 		if err != nil {
 			return nil, httpapi.ErrInternal()
 		}
 		resp := &authResp{}
-		resp.SetCookie = svc.refreshCookie(tokens.refreshToken, tokens.refreshExpiresAt)
 		resp.Body.ID = uid.String()
 		resp.Body.Role = role
 		resp.Body.Email = email
 		resp.Body.DisplayName = displayName
-		resp.Body.Token = tokens.accessToken
-		return resp, nil
-	})
-
-	type refreshReq struct {
-		Cookie string `header:"Cookie"`
-		Origin string `header:"Origin"`
-	}
-	type refreshResp struct {
-		SetCookie string `header:"Set-Cookie"`
-		Body      struct {
-			Token string `json:"token"`
-		}
-	}
-
-	huma.Register(api, huma.Operation{
-		OperationID: "auth-refresh",
-		Method:      http.MethodPost,
-		Path:        "/api/auth/refresh",
-		Summary:     "Rotate the refresh token and issue a new access token",
-		Tags:        []string{"Auth"},
-	}, func(ctx context.Context, input *refreshReq) (*refreshResp, error) {
-		if !svc.allowsBrowserOrigin(input.Origin) {
-			return nil, httpapi.ErrForbidden(httpapi.CodeForbidden, "Untrusted request origin")
-		}
-		raw := refreshTokenFromCookieHeader(input.Cookie)
-		tokens, err := svc.rotateRefreshToken(ctx, pool, raw)
-		if errors.Is(err, errInvalidRefreshToken) {
-			return nil, httpapi.ErrUnauthorized(httpapi.CodeUnauthenticated, "Invalid or expired refresh token")
-		}
-		if err != nil {
-			return nil, httpapi.ErrInternal()
-		}
-		resp := &refreshResp{}
-		resp.SetCookie = svc.refreshCookie(tokens.refreshToken, tokens.refreshExpiresAt)
-		resp.Body.Token = tokens.accessToken
-		return resp, nil
-	})
-
-	type logoutReq struct {
-		Cookie string `header:"Cookie"`
-		Origin string `header:"Origin"`
-	}
-	type logoutResp struct {
-		SetCookie string `header:"Set-Cookie"`
-		Body      struct {
-			LoggedOut bool `json:"logged_out"`
-		}
-	}
-
-	huma.Register(api, huma.Operation{
-		OperationID: "auth-logout",
-		Method:      http.MethodPost,
-		Path:        "/api/auth/logout",
-		Summary:     "Revoke the current refresh-token session",
-		Tags:        []string{"Auth"},
-	}, func(ctx context.Context, input *logoutReq) (*logoutResp, error) {
-		if !svc.allowsBrowserOrigin(input.Origin) {
-			return nil, httpapi.ErrForbidden(httpapi.CodeForbidden, "Untrusted request origin")
-		}
-		if err := svc.revokeRefreshToken(ctx, pool, refreshTokenFromCookieHeader(input.Cookie)); err != nil {
-			return nil, httpapi.ErrInternal()
-		}
-		resp := &logoutResp{}
-		resp.SetCookie = svc.clearRefreshCookie()
-		resp.Body.LoggedOut = true
+		resp.Body.Token = tok
 		return resp, nil
 	})
 

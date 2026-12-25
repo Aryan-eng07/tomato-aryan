@@ -1050,8 +1050,7 @@ It runs the checks below against any URL and prints PASS/FAIL per rubric line:
 | `PROCESS_MODE` | `api` / `worker` / `all` | |
 | `HTTP_ADDR`, `PUBLIC_BASE_URL` | `:8080`, the deployment URL | the mock provider sends to `PUBLIC_BASE_URL` |
 | `DATABASE_URL`, `REDIS_URL` | from the managed services | a direct Postgres connection, needed for River's LISTEN/NOTIFY |
-| `JWT_SECRET`, `JWT_TTL`, `JWT_REFRESH_TTL` | a random 32+ bytes, `15m`, `720h` | access JWTs expire quickly; refresh sessions are capped at 30 days and stored hashed |
-| `AUTH_COOKIE_SECURE`, `AUTH_COOKIE_SAME_SITE`, `CORS_ALLOWED_ORIGINS` | `true`, `lax`, local Vite origins | configure the frontend origin for deployment; cross-site hosting requires `SameSite=none`; use `AUTH_COOKIE_SECURE=false` only for local HTTP |
+| `JWT_SECRET`, `JWT_TTL` | a random 32+ bytes, `24h` | never committed |
 | `PAYMENT_WEBHOOK_SECRET` | **`whsec_aiopen_r2_test`** on the eval deployment | the HMAC key is the literal string |
 | `WEBHOOK_TOLERANCE_S` | `300` | |
 | `EVAL_ENDPOINTS_ENABLED` | **`true`** on the eval deployment, `false` by default | when off, `/api/eval/*` returns 404 |

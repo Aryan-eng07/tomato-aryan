@@ -242,12 +242,7 @@ func runServer(mode string, cfg config.Config, log *slog.Logger) error {
 
 	clk := clock.RealClock{}
 	m := metrics.New(nil)
-	authSvc := auth.NewService(cfg.JWTSecret, cfg.JWTTTL, auth.ServiceSettings{
-		RefreshTTL:     cfg.JWTRefreshTTL,
-		CookieSecure:   cfg.AuthCookieSecure,
-		CookieSameSite: cfg.AuthCookieSameSite,
-		AllowedOrigins: cfg.CORSAllowedOrigins,
-	})
+	authSvc := auth.NewService(cfg.JWTSecret, cfg.JWTTTL)
 
 	// Wire River client: insert-only in api mode; full worker pool + leader periodic jobs in worker/all.
 	enqueuerHolder := &jobs.RiverEnqueuer{}
@@ -302,7 +297,7 @@ func runServer(mode string, cfg config.Config, log *slog.Logger) error {
 	hub.Start()
 	defer hub.Stop()
 
-	srv := httpapi.NewServer(log, m, pool, rdb, cfg.CORSAllowedOrigins)
+	srv := httpapi.NewServer(log, m, pool, rdb)
 	rl := httpapi.NewRateLimiter(cfg.RateLimitEnabled, rdb, log)
 
 	// Mount auth, eval, orders, payments, riders, tracking, support, ops.

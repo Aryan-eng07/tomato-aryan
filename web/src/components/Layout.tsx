@@ -17,28 +17,17 @@ import { useAuth, roleHomePath } from '@/lib/auth';
 import { apiUrl, getApiBaseUrl, healthApi, setApiBaseUrl } from '@/lib/api';
 import { getCookie, setCookie } from '@/lib/cookies';
 import { ReadyResponse } from '@/lib/types';
-import { useToast } from '@/components/Toast';
 
 const SIDEBAR_COOKIE = 'tomato_sidebar_collapsed';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { session, savedSessions, switchSession, logout } = useAuth();
-  const { pushError } = useToast();
   const navigate = useNavigate();
   const [ready, setReady] = useState<ReadyResponse | null>(null);
   const [readyErr, setReadyErr] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [baseUrlInput, setBaseUrlInput] = useState(() => getApiBaseUrl());
   const [collapsed, setCollapsed] = useState<boolean>(() => getCookie(SIDEBAR_COOKIE) === '1');
-
-  const signOut = async () => {
-    try {
-      await logout();
-    } catch (err) {
-      pushError(err);
-    }
-    navigate('/auth');
-  };
 
   useEffect(() => {
     setCookie(SIDEBAR_COOKIE, collapsed ? '1' : '0');
@@ -167,7 +156,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               {session && (
                 <button
                   onClick={() => {
-                    void signOut();
+                    logout();
+                    navigate('/auth');
                   }}
                   className="p-2 text-[#646363] hover:text-[#dfdfdf] cursor-pointer"
                   title={`Sign out (${session.display_name})`}
@@ -214,7 +204,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                     </div>
                     <button
                       onClick={() => {
-                        void signOut();
+                        logout();
+                        navigate('/auth');
                       }}
                       className="text-[#646363] hover:text-[#dfdfdf] cursor-pointer p-1"
                       title="Sign out"

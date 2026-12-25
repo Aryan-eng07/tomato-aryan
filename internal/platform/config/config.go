@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -21,14 +20,10 @@ type Config struct {
 	LogLevel      string
 
 	// Auth
-	JWTSecret          string
-	JWTTTL             time.Duration
-	JWTRefreshTTL      time.Duration
-	AuthCookieSecure   bool
-	AuthCookieSameSite string
-	CORSAllowedOrigins []string
-	AdminEmail         string
-	AdminPassword      string
+	JWTSecret     string
+	JWTTTL        time.Duration
+	AdminEmail    string
+	AdminPassword string
 
 	// Payments
 	PaymentWebhookSecret   string
@@ -81,11 +76,7 @@ func Load() (Config, error) {
 		RedisURL:               getEnv("REDIS_URL", "redis://localhost:6379/0"),
 		LogLevel:               getEnv("LOG_LEVEL", "info"),
 		JWTSecret:              getEnv("JWT_SECRET", "dev-insecure-secret-change-in-production-32bytes"),
-		JWTTTL:                 getEnvDuration("JWT_TTL", 15*time.Minute),
-		JWTRefreshTTL:          getEnvDuration("JWT_REFRESH_TTL", 30*24*time.Hour),
-		AuthCookieSecure:       getEnvBool("AUTH_COOKIE_SECURE", true),
-		AuthCookieSameSite:     strings.ToLower(getEnv("AUTH_COOKIE_SAME_SITE", "lax")),
-		CORSAllowedOrigins:     getEnvCSV("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "https://tomato-live-rz4a.onrender.com", "https://tomato-aryan.vercel.app"}),
+		JWTTTL:                 getEnvDuration("JWT_TTL", 24*time.Hour),
 		AdminEmail:             getEnv("ADMIN_EMAIL", "admin@tomato.local"),
 		AdminPassword:          getEnv("ADMIN_PASSWORD", "admin-dev-password"),
 		PaymentWebhookSecret:   getEnv("PAYMENT_WEBHOOK_SECRET", "whsec_aiopen_r2_test"),
@@ -133,31 +124,6 @@ func (c Config) Validate() error {
 	}
 	if len(c.JWTSecret) < 16 {
 		return errors.New("JWT_SECRET must be at least 16 characters")
-	}
-	if c.JWTTTL <= 0 {
-		return errors.New("JWT_TTL must be positive")
-	}
-	if c.JWTRefreshTTL <= 0 {
-		return errors.New("JWT_REFRESH_TTL must be positive")
-	}
-	switch c.AuthCookieSameSite {
-	case "strict", "lax":
-	case "none":
-		if !c.AuthCookieSecure {
-			return errors.New("AUTH_COOKIE_SECURE must be true when AUTH_COOKIE_SAME_SITE=none")
-		}
-	default:
-		return fmt.Errorf("AUTH_COOKIE_SAME_SITE must be strict, lax, or none, got %q", c.AuthCookieSameSite)
-	}
-	if len(c.CORSAllowedOrigins) == 0 {
-		return errors.New("CORS_ALLOWED_ORIGINS must contain at least one origin")
-	}
-	for _, origin := range c.CORSAllowedOrigins {
-		parsed, err := url.Parse(origin)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
-			parsed.Host == "" || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil {
-			return fmt.Errorf("CORS_ALLOWED_ORIGINS contains invalid origin %q", origin)
-		}
 	}
 	if c.DatabaseURL == "" {
 		return errors.New("DATABASE_URL is required")
@@ -224,21 +190,6 @@ func getEnvDuration(key string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
-}
-
-func getEnvCSV(key string, def []string) []string {
-	v, ok := os.LookupEnv(key)
-	if !ok || strings.TrimSpace(v) == "" {
-		return def
-	}
-	parts := strings.Split(v, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if origin := strings.TrimSpace(p); origin != "" {
-			out = append(out, origin)
-		}
-	}
-	return out
 }
 
 func getEnvFloatSlice(key string, def []float64) []float64 {
