@@ -156,6 +156,11 @@ export const restaurantsApi = {
     return data.restaurants || [];
   },
 
+  async pricing(): Promise<{ rate_per_km: number; gst_rate: number }> {
+    const { data } = await request<{ rate_per_km: number; gst_rate: number }>('/api/pricing');
+    return data;
+  },
+
   async menu(restaurantId: string): Promise<MenuItemDTO[]> {
     const { data } = await request<{ items: MenuItemDTO[] }>(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
     return data.items || [];

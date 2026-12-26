@@ -166,6 +166,26 @@ func RegisterRoutes(router chi.Router, api huma.API, svc *Service, authSvc *auth
 		return out, nil
 	})
 
+	// GET /api/pricing (public rate per km & GST rate for cart breakdown)
+	type pricingOut struct {
+		Body struct {
+			RatePerKM float64 `json:"rate_per_km"`
+			GSTRate   float64 `json:"gst_rate"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "pricing-get",
+		Method:      http.MethodGet,
+		Path:        "/api/pricing",
+		Summary:     "Get public delivery rate per km and GST rate",
+		Tags:        []string{"Restaurants"},
+	}, func(ctx context.Context, _ *struct{}) (*pricingOut, error) {
+		out := &pricingOut{}
+		out.Body.RatePerKM = httpapi.PaiseToRupees(svc.CurrentDeliveryRatePerKMPaise(ctx))
+		out.Body.GSTRate = GSTRate
+		return out, nil
+	})
+
 	// GET /api/restaurants
 	type listRestIn struct {
 		Limit int `query:"limit" default:"50" minimum:"1" maximum:"200"`

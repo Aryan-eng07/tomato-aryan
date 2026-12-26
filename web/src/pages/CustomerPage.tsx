@@ -45,6 +45,18 @@ export const CustomerPage: React.FC = () => {
   const [cart, setCart] = useState<Record<string, { item: MenuItemDTO; qty: number }>>({});
   const [cartDropoff, setCartDropoff] = useState<{ lat: number; lng: number }>({ lat: 12.985, lng: 77.605 });
   const [placingCart, setPlacingCart] = useState(false);
+  const [pricing, setPricing] = useState<{ rate_per_km: number; gst_rate: number }>({ rate_per_km: 10, gst_rate: 0.18 });
+
+  useEffect(() => {
+    restaurantsApi
+      .pricing()
+      .then((p) => {
+        if (p && p.rate_per_km > 0) setPricing({ rate_per_km: p.rate_per_km, gst_rate: p.gst_rate ?? 0.18 });
+      })
+      .catch(() => {
+        // Fallback to defaults (₹10/km + 18% GST)
+      });
+  }, []);
 
   // Orders & SSE state
   const [orders, setOrders] = useState<OrderDTO[]>([]);
@@ -260,6 +272,30 @@ export const CustomerPage: React.FC = () => {
   const cartSubtotal = useMemo(
     () => cartEntries.reduce((sum, entry) => sum + entry.item.price * entry.qty, 0),
     [cartEntries]
+  );
+  const cartRoadKm = useMemo(() => {
+    if (!activeRestaurant) return 0;
+    const R = 6371;
+    const dLat = ((cartDropoff.lat - activeRestaurant.lat) * Math.PI) / 180;
+    const dLng = ((cartDropoff.lng - activeRestaurant.lng) * Math.PI) / 180;
+    const s1 = Math.sin(dLat / 2);
+    const s2 = Math.sin(dLng / 2);
+    const x =
+      s1 * s1 +
+      Math.cos((activeRestaurant.lat * Math.PI) / 180) * Math.cos((cartDropoff.lat * Math.PI) / 180) * s2 * s2;
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)) * 1.3;
+  }, [activeRestaurant, cartDropoff]);
+  const cartDeliveryFee = useMemo(
+    () => Math.round(cartRoadKm * pricing.rate_per_km * 100) / 100,
+    [cartRoadKm, pricing.rate_per_km]
+  );
+  const cartGst = useMemo(
+    () => Math.round((cartSubtotal + cartDeliveryFee) * pricing.gst_rate * 100) / 100,
+    [cartSubtotal, cartDeliveryFee, pricing.gst_rate]
+  );
+  const cartTotal = useMemo(
+    () => Math.round((cartSubtotal + cartDeliveryFee + cartGst) * 100) / 100,
+    [cartSubtotal, cartDeliveryFee, cartGst]
   );
 
   const placeOrderFromCart = async () => {
@@ -651,9 +687,25 @@ export const CustomerPage: React.FC = () => {
                             <span>₹{(item.price * qty).toFixed(2)}</span>
                           </div>
                         ))}
-                        <div className="border-t border-[#646363]/30 pt-2 flex items-center justify-between text-sm font-mono font-bold">
-                          <span>Subtotal</span>
-                          <span>₹{cartSubtotal.toFixed(2)}</span>
+                        <div className="border-t border-[#646363]/30 pt-2 space-y-1.5 text-xs font-mono">
+                          <div className="flex items-center justify-between text-[#b5b5b5]">
+                            <span>Item Cost</span>
+                            <span>₹{cartSubtotal.toFixed(2)}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-[#b5b5b5]">
+                            <span>
+                              Delivery ({cartRoadKm.toFixed(2)} km × ₹{pricing.rate_per_km.toFixed(2)}/km)
+                            </span>
+                            <span>₹{cartDeliveryFee.toFixed(2)}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-[#b5b5b5]">
+                            <span>GST ({Math.round(pricing.gst_rate * 100)}%)</span>
+                            <span>₹{cartGst.toFixed(2)}</span>
+                          </div>
+                          <div className="border-t border-[#646363]/30 pt-2 flex items-center justify-between text-sm font-bold">
+                            <span>Total</span>
+                            <span>₹{cartTotal.toFixed(2)}</span>
+                          </div>
                         </div>
                       </div>
 
@@ -779,6 +831,9 @@ export const CustomerPage: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <div className="text-right font-mono mr-2">
                             <div className="text-sm font-bold">₹{selectedOrder.total.toFixed(2)}</div>
+                            <div className="text-[10px] text-[#646363]">
+                              Items ₹{selectedOrder.subtotal.toFixed(2)} · Del ₹{selectedOrder.delivery_fee.toFixed(2)} · GST ₹{(selectedOrder.tax ?? Math.max(0, selectedOrder.total - selectedOrder.subtotal - selectedOrder.delivery_fee)).toFixed(2)}
+                            </div>
                             <div className="text-[10px] text-[#646363]">ETA: {etaText || '—'}</div>
                           </div>
                           {selectedOrder.status !== 'DELIVERED' && selectedOrder.status !== 'CANCELLED' && (

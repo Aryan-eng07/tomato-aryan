@@ -28,6 +28,11 @@ type SurgeLookup interface {
 	MultiplierForLocation(ctx context.Context, pt geo.Point) float64
 }
 
+// DeliveryRateLookup optionally returns the dynamic delivery rate in paise per km.
+type DeliveryRateLookup interface {
+	GetDeliveryRatePerKMPaise(ctx context.Context) int64
+}
+
 // LocationLookup optionally retrieves a rider's current cached location from Redis.
 type LocationLookup interface {
 	GetRiderLocation(ctx context.Context, riderID uuid.UUID) (lat, lng float64, lastSeenAt *time.Time, ok bool)
@@ -330,6 +335,8 @@ type OrderDTO struct {
 	Currency           string             `json:"currency"`
 	Subtotal           float64            `json:"subtotal"`
 	DeliveryFee        float64            `json:"delivery_fee"`
+	Tax                float64            `json:"tax"`
+	TaxRate            float64            `json:"tax_rate"`
 	SurgeMultiplier    float64            `json:"surge_multiplier"`
 	PaymentStatus      string             `json:"payment_status"`
 	DispatchStatus     string             `json:"dispatch_status"`

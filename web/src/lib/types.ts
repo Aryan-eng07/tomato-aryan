@@ -64,6 +64,8 @@ export interface OrderDTO {
   currency: string;
   subtotal: number;
   delivery_fee: number;
+  tax?: number;
+  tax_rate?: number;
   surge_multiplier: number;
   payment_status: PaymentStatus;
   dispatch_status: DispatchStatus;

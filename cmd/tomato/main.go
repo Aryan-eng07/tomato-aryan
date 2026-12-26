@@ -261,6 +261,7 @@ func runServer(mode string, cfg config.Config, log *slog.Logger) error {
 	// Connect decoupled hooks.
 	orderSvc.SetPublisher(pub)
 	orderSvc.SetSurgeLookup(surgeSvc)
+	orderSvc.SetDeliveryRateLookup(dispatchSvc)
 	orderSvc.SetLocationLookup(locSvc)
 	orderSvc.SetETALookup(pub)
 	paySvc.SetPublisher(pub)

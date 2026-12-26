@@ -25,11 +25,11 @@ import (
 )
 
 const (
-	endpointCreateOrder = "POST /api/orders"
-	maxEvalItemPaise    = int64(100000 * 100) // ₹100,000
-	baseDeliveryPaise   = int64(0)            // kept 0 unless surge pricing enabled so eval totals match item sums
-	surgeBaseFeePaise   = int64(3000)         // ₹30 base fee when SURGE_PRICING_ENABLED=true
-	initialSpeedMPS     = 20.0 * 1000.0 / 3600.0
+	endpointCreateOrder           = "POST /api/orders"
+	maxEvalItemPaise              = int64(100000 * 100) // ₹100,000
+	defaultDeliveryRatePerKMPaise = int64(1000)         // ₹10.00/km fallback
+	GSTRate                       = 0.18                // 18% GST on (item cost + delivery cost)
+	initialSpeedMPS               = 20.0 * 1000.0 / 3600.0
 	pickupDwellS        = 90.0
 	dropoffDwellS       = 60.0
 	defaultDispatchWait = 45.0
@@ -41,10 +41,11 @@ type Service struct {
 	pool     *pgxpool.Pool
 	enqueuer jobs.Enqueuer
 	clk      clock.Clock
-	pub      EventPublisher
-	surge    SurgeLookup
-	loc      LocationLookup
-	eta      ETALookup
+	pub        EventPublisher
+	surge      SurgeLookup
+	rateLookup DeliveryRateLookup
+	loc        LocationLookup
+	eta        ETALookup
 }
 
 func NewService(cfg config.Config, pool *pgxpool.Pool, enqueuer jobs.Enqueuer, clk clock.Clock) *Service {
@@ -62,10 +63,21 @@ func NewService(cfg config.Config, pool *pgxpool.Pool, enqueuer jobs.Enqueuer, c
 	}
 }
 
-func (s *Service) SetPublisher(p EventPublisher)      { s.pub = p }
-func (s *Service) SetSurgeLookup(sl SurgeLookup)      { s.surge = sl }
-func (s *Service) SetLocationLookup(l LocationLookup) { s.loc = l }
-func (s *Service) SetETALookup(e ETALookup)           { s.eta = e }
+func (s *Service) SetPublisher(p EventPublisher)             { s.pub = p }
+func (s *Service) SetSurgeLookup(sl SurgeLookup)             { s.surge = sl }
+func (s *Service) SetDeliveryRateLookup(r DeliveryRateLookup) { s.rateLookup = r }
+func (s *Service) SetLocationLookup(l LocationLookup)        { s.loc = l }
+func (s *Service) SetETALookup(e ETALookup)                  { s.eta = e }
+
+// CurrentDeliveryRatePerKMPaise returns the active delivery rate per km in paise.
+func (s *Service) CurrentDeliveryRatePerKMPaise(ctx context.Context) int64 {
+	if s.rateLookup != nil {
+		if v := s.rateLookup.GetDeliveryRatePerKMPaise(ctx); v > 0 {
+			return v
+		}
+	}
+	return defaultDeliveryRatePerKMPaise
+}
 
 // CreateOrderResult holds the response body and whether it was replayed from idempotency cache.
 type CreateOrderResult struct {
@@ -226,16 +238,19 @@ func (s *Service) CreateOrder(ctx context.Context, p auth.Principal, idemKey str
 			subtotal = *req.FallbackTotal
 		}
 
-		deliveryFee := baseDeliveryPaise
+		ratePerKMPaise := s.CurrentDeliveryRatePerKMPaise(ctx)
+		roadDistM := geo.RoadDistanceMeters(pickup, dropoff)
+		deliveryFee := int64(math.Round((roadDistM / 1000.0) * float64(ratePerKMPaise)))
 		surgeMult := 1.00
 		if s.cfg.SurgeEnabled && s.cfg.SurgePricingEnabled && s.surge != nil {
 			surgeMult = s.surge.MultiplierForLocation(ctx, pickup)
 			if surgeMult < 1.00 {
 				surgeMult = 1.00
 			}
-			deliveryFee = int64(math.Round(float64(surgeBaseFeePaise) * surgeMult))
+			deliveryFee = int64(math.Round(float64(deliveryFee) * surgeMult))
 		}
-		totalPaise := subtotal + deliveryFee
+		taxPaise := int64(math.Round(float64(subtotal+deliveryFee) * GSTRate))
+		totalPaise := subtotal + deliveryFee + taxPaise
 		if totalPaise <= 0 {
 			return httpapi.ErrBadRequest(httpapi.CodeValidationFailed, "Order total must be positive", nil)
 		}
@@ -302,6 +317,8 @@ func (s *Service) CreateOrder(ctx context.Context, p auth.Principal, idemKey str
 			Currency:           "INR",
 			Subtotal:           httpapi.PaiseToRupees(subtotal),
 			DeliveryFee:        httpapi.PaiseToRupees(deliveryFee),
+			Tax:                httpapi.PaiseToRupees(taxPaise),
+			TaxRate:            GSTRate,
 			SurgeMultiplier:    surgeMult,
 			PaymentStatus:      PayPending,
 			DispatchStatus:     DispatchNotStarted,
@@ -769,8 +786,14 @@ func (s *Service) LoadOrderDTO(ctx context.Context, orderID uuid.UUID) (*OrderDT
 		return nil, httpapi.ErrInternal()
 	}
 
+	taxPaise := totalPaise - subtotalPaise - deliveryPaise
+	if taxPaise < 0 {
+		taxPaise = 0
+	}
 	dto.Subtotal = httpapi.PaiseToRupees(subtotalPaise)
 	dto.DeliveryFee = httpapi.PaiseToRupees(deliveryPaise)
+	dto.Tax = httpapi.PaiseToRupees(taxPaise)
+	dto.TaxRate = GSTRate
 	dto.Total = httpapi.PaiseToRupees(totalPaise)
 	if cancelReason != nil {
 		dto.CancelReason = *cancelReason
