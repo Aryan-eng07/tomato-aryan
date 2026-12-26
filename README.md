@@ -14,7 +14,8 @@ Order dispatch, concurrency-safe rider assignment, HMAC-verified payment webhook
 - **Database-clock 30 s deadlines:** `AcceptOffer` atomically checks `expires_at > now()` in PostgreSQL; expiry jobs only clean up and re-dispatch.
 - **Zero-Postgres location ingest:** Every rider ping is a single atomic Redis Lua script (`GEOADD`, `rider:seen` ZSET, location hash, 120-entry trail) with EWMA speed smoothing and GPS glitch rejection.
 - **Live SSE tracking:** Subscribe-before-snapshot hub using one shared Redis pub/sub connection per replica, 15 s keepalives, bounded back-pressure preserving `status`/`end` events, and phase-aware smoothed ETA.
-- **Grounded AI support:** Read-only caller-scoped tools, deterministic claim verification against authoritative server data, prompt-injection resistance, and fixed template fallback when no API key is set.
+- **Grounded AI support:** Read-only caller-scoped tools, deterministic claim verification against authoritative server data, prompt-injection resistance, Groq (`openai/gpt-oss-120b`) / Anthropic Messages API tool loop, and fixed template fallback when no API key is set.
+- **Role-based web UI (`web/`):** React 19 + TypeScript + Tailwind v4 + Leaflet client with dedicated Customer, Restaurant, Rider, and Admin Ops views and live SSE map tracking.
 - **Bonus features (flag-gated):** GCRA Redis rate limiting (`429`), 2-order route batching with capped detour bonus, and geohash-5 surge-aware dispatch priority.
 
 ---
@@ -77,6 +78,17 @@ Stop services (keeps DB volume):
 ```bash
 docker compose down
 ```
+
+### Frontend Web Client (`web/`)
+
+Run the React + Vite dev server against the local backend:
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Role routes: `/auth`, `/customer`, `/restaurant`, `/rider`, `/admin`.
 
 ### Key URLs
 
@@ -189,7 +201,8 @@ Copy `.env.example` to `.env`. Never commit `.env` (already ignored in `.gitigno
 | `AUTO_ACCEPT_ON_PAYMENT` | `true` | Auto-transition `PLACED → ACCEPTED` inside payment webhook |
 | `EVAL_ENDPOINTS_ENABLED` | `false` (`true` in Compose) | Gates `POST /api/eval/actors` (`404` when off) |
 | `BATCHING_ENABLED` / `SURGE_ENABLED` / `RATE_LIMIT_ENABLED` | `true` | Bonus feature flags |
-| `ANTHROPIC_API_KEY` | empty | Leave empty for grounded deterministic template mode |
+| `GROQ_API_KEY` / `GROQ_MODEL` | empty / `openai/gpt-oss-120b` | Primary LLM provider for AI support (`GROQ_REASONING_EFFORT=low`) |
+| `ANTHROPIC_API_KEY` / `LLM_MODEL` | empty / `claude-opus-5-5` | Optional Anthropic fallback when `GROQ_API_KEY` is unset; leave both empty for template mode |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | see `.env.example` | Seeded admin credentials |
 
 ---
@@ -225,7 +238,8 @@ Structured JSON logs (`log/slog`) correlate every request and job using `request
 
 ## Design Decisions & Docs
 
-- [Architecture Overview](docs/architecture.md)
+- [Architecture Guide](ARCHITECTURE.md)
+- [Architecture Overview (short)](docs/architecture.md)
 - [ADR 0001: River instead of RabbitMQ + Outbox](docs/adr/0001-river-instead-of-rabbitmq.md)
 - [ADR 0002: Direct HTTP Client for Anthropic Messages Tool Loop](docs/adr/0002-anthropic-http-tool-loop.md)
 - [Implementation Plan v2](IMPLEMENTATION_PLAN.md)
