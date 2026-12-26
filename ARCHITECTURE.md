@@ -251,6 +251,17 @@ React 19 + TypeScript + Vite 6 + Tailwind v4 + Leaflet with role-based routes (`
 - **[ADR 0001](docs/adr/0001-river-instead-of-rabbitmq.md):** Use River (PostgreSQL) instead of RabbitMQ + Outbox to eliminate dual-write windows and extra infra at 50k orders/day (~0.6 orders/s).
 - **[ADR 0002](docs/adr/0002-anthropic-http-tool-loop.md):** Direct `net/http` client for LLM tool loops for exact wire-level control and minimal dependencies.
 
+### Trade-offs
+
+| Choice | Alternative | Why Chosen | Trade-off |
+|---|---|---|---|
+| Modular monolith (`api` / `worker` modes) | Microservices | Simple deployment, shared domain invariants, single binary | Coarse scaling unit until traffic requires splitting |
+| River on PostgreSQL | RabbitMQ / Kafka + Outbox | Atomic `InsertTx` with state writes, no dual-write window, fewer infra pieces | Queue churn shares OLTP DB resources at extreme scale |
+| Redis Lua for GPS pings | Write pings to PostgreSQL | Zero WAL/autovacuum bloat on high-frequency hot path, atomic stale-ping drop | Ephemeral position history (120-point trail) unless archived |
+| DB-clock `expires_at > now()` | Worker timer trust | Immune to clock skew and delayed/stalled expiry jobs | Requires handling late-accept expiry inline inside `AcceptOffer` |
+| Shared Redis pub/sub SSE hub | WebSocket gateway / Kafka | Simple HTTP-native reconnects, 1 connection per replica, low p95 lag (15 ms) | One-way server push (writes go over REST) |
+| Deterministic claim verification + template fallback | Unchecked LLM text | Guarantees grounded ETAs/statuses and safe prompt-injection defense | Slightly more rigid fallback phrasing when LLM rejects/times out |
+
 **Scaling to 100× traffic (~5M orders/day):**
 1. Swap `internal/platform/jobs.Enqueuer` from River to Kafka/RabbitMQ to decouple queue churn from OLTP.
 2. Move Redis GEO and pub/sub to Redis Cluster or NATS for multi-region SSE fan-out.

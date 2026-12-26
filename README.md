@@ -243,3 +243,43 @@ Structured JSON logs (`log/slog`) correlate every request and job using `request
 - [ADR 0001: River instead of RabbitMQ + Outbox](docs/adr/0001-river-instead-of-rabbitmq.md)
 - [ADR 0002: Direct HTTP Client for Anthropic Messages Tool Loop](docs/adr/0002-anthropic-http-tool-loop.md)
 - [Implementation Plan v2](IMPLEMENTATION_PLAN.md)
+
+---
+
+## Test Logins (Seeded via `tomato seed`)
+
+| Role | Email | Password | Notes |
+|---|---|---|---|
+| `ADMIN` | `admin@tomato.local` | `change-me-admin-password` *(or `ADMIN_PASSWORD` in `.env`)* | Created on `tomato migrate` |
+| `RESTAURANT` | `kitchen@tomato.local` | `demo-password` | Indiranagar Tiffin House (Masala Dosa, Paneer Wrap, Filter Coffee) |
+| `CUSTOMER` | `customer@tomato.local` | `demo-password` | Demo Customer (default Bengaluru dropoff) |
+| `RIDER` | `rider@tomato.local` | `demo-password` | Demo Rider (capacity `2`) |
+
+---
+
+## Feature Status
+
+| Area | Feature | Status |
+|---|---|---|
+| Core | JWT Auth & RBAC (`CUSTOMER`, `RESTAURANT`, `RIDER`, `ADMIN`) | Done |
+| Core | Idempotent order creation (`Idempotency-Key`, integer-paise math + delivery fee + 18% GST) | Done |
+| Core | Order state machine with DB `CHECK` constraints & error precedence | Done |
+| Core | HMAC-SHA256 payment webhook (raw bytes, key rotation, ±300 s tolerance, replay protection) | Done |
+| Core | Concurrency-safe dispatch (lock ordering, partial unique indexes, DB-clock 30 s offer expiry) | Done |
+| Core | Zero-Postgres Redis Lua GPS ingest + EWMA speed smoothing + presence sweep | Done |
+| Core | Live SSE tracking (shared pub/sub hub, subscribe-before-snapshot, back-pressure, smoothed ETA) | Done |
+| Core | Deterministic stage-overrun delay classifier (`order_delays`) | Done |
+| Core | Grounded AI support (`POST /api/support/ask`) with read-only tools, claim verification & template fallback | Done |
+| Core | Observability (`/metrics` Prometheus, `log/slog`, live `I1–I6` invariants at `/api/ops/invariants`) | Done |
+| UI | Role-based React 19 + Leaflet web client (`web/`: `/auth`, `/customer`, `/restaurant`, `/rider`, `/admin`) | Done |
+| Bonus | 2-order route batching with capped detour bonus (`BATCHING_ENABLED`) | Done |
+| Bonus | Geohash-5 surge priority (`SURGE_ENABLED`, optional `SURGE_PRICING_ENABLED`) | Done |
+| Bonus | GCRA Redis rate limiting (`429`, `RATE_LIMIT_ENABLED`) | Done |
+
+---
+
+## AI Usage Log
+
+- **Coding assistance:** Used AI coding assistants to accelerate boilerplate scaffolding, OpenAPI/Huma route wiring, React UI components, test authoring, and documentation drafting (`README.md`, `ARCHITECTURE.md`).
+- **Design & verification:** All architecture invariants (lock ordering, partial unique indexes, DB-clock deadlines, Lua GPS ingest, claim verification) were explicitly designed, reviewed against `cmd/evalcheck --bonus`, `test/race`, and `cmd/simulator`, and verified directly in code.
+- **Runtime AI (`internal/support`):** Calls Groq (`openai/gpt-oss-120b`) or Anthropic Messages API with strict read-only tools (`get_order_status`, `get_order_timeline`, `get_rider_location_and_eta`, `get_delay_analysis`, `list_my_recent_orders`, `submit_answer`), deterministic sampling (`temperature=0`), and claim verification with fixed template fallback when unconfigured or rejected.
