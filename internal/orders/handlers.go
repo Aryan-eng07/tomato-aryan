@@ -167,7 +167,7 @@ func RegisterRoutes(router chi.Router, api huma.API, svc *Service, authSvc *auth
 	})
 
 	// GET /api/pricing (public rate per km & GST rate for cart breakdown)
-	type pricingOut struct {
+	type publicPricingOut struct {
 		Body struct {
 			RatePerKM float64 `json:"rate_per_km"`
 			GSTRate   float64 `json:"gst_rate"`
@@ -179,8 +179,8 @@ func RegisterRoutes(router chi.Router, api huma.API, svc *Service, authSvc *auth
 		Path:        "/api/pricing",
 		Summary:     "Get public delivery rate per km and GST rate",
 		Tags:        []string{"Restaurants"},
-	}, func(ctx context.Context, _ *struct{}) (*pricingOut, error) {
-		out := &pricingOut{}
+	}, func(ctx context.Context, _ *struct{}) (*publicPricingOut, error) {
+		out := &publicPricingOut{}
 		out.Body.RatePerKM = httpapi.PaiseToRupees(svc.CurrentDeliveryRatePerKMPaise(ctx))
 		out.Body.GSTRate = GSTRate
 		return out, nil
